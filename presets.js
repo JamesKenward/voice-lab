@@ -3,16 +3,16 @@
 // flat = 1 speaks on one note. boost evens out the loudness.
 // special = [sound, its slider name, amount]. Everything else is a slider amount, 0 to 100.
 export const PRESETS = [
-  { id: 'villain', name: 'Space Villain', color: '#ff5a4d', boost: 0.6, hz: 88, size: 0.82, flat: 0.5, robot: 12, radio: 12, cave: 10, special: ['breath', 'Breathing', 70] },
+  { id: 'villain', name: 'Space Villain', color: '#ff5a4d', boost: 0.6, hz: 88, size: 0.82, flat: 0.5, robot: 12, radio: 12, cave: 10, special: ['breath', 'Breathing', 50] },
   { id: 'robot', name: 'Robot', color: '#2fd67b', boost: 0.8, hz: 140, size: 1, flat: 1, robot: 45, radio: 10 },
   { id: 'alien', name: 'Alien', color: '#b6f23c', boost: 0.7, hz: 330, size: 0.85, robot: 15, wobble: 45, echo: 20 },
-  { id: 'giant', name: 'Giant', color: '#ff8a1f', boost: 0.2, hz: 72, size: 0.66, cave: 30, special: ['stomps', 'Stomps', 60] },
-  { id: 'ghost', name: 'Ghost', color: '#d9e6ff', hz: 230, size: 1, wobble: 30, echo: 45, cave: 60, special: ['whisper', 'Whisper', 70] },
+  { id: 'giant', name: 'Giant', color: '#ff8a1f', boost: 0.2, hz: 72, size: 0.66, cave: 30, special: ['stomps', 'Stomps', 50] },
+  { id: 'ghost', name: 'Ghost', color: '#d9e6ff', hz: 230, size: 1, wobble: 30, echo: 45, cave: 60, special: ['whisper', 'Whisper', 50] },
   { id: 'chipmunk', name: 'Chipmunk', color: '#ff2e88', boost: 0.25, hz: 480, size: 1.75 },
-  { id: 'dragon', name: 'Dragon', color: '#a56bff', boost: 0.5, hz: 80, size: 0.7, cave: 30, special: ['growl', 'Growl', 80] },
+  { id: 'dragon', name: 'Dragon', color: '#a56bff', boost: 0.5, hz: 80, size: 0.7, cave: 30, special: ['growl', 'Growl', 50] },
   { id: 'baby', name: 'Baby', color: '#ffb3d1', boost: 0.2, hz: 400, size: 1.5, wobble: 8 },
-  { id: 'astronaut', name: 'Astronaut', color: '#ffffff', radio: 70, echo: 6, special: ['beeps', 'Beeps', 60] },
-  { id: 'underwater', name: 'Underwater', color: '#27a9ff', wobble: 35, special: ['bubbles', 'Bubbles', 70] },
+  { id: 'astronaut', name: 'Astronaut', color: '#ffffff', radio: 70, echo: 6, special: ['beeps', 'Beeps', 50] },
+  { id: 'underwater', name: 'Underwater', color: '#27a9ff', wobble: 35, special: ['bubbles', 'Bubbles', 50] },
 ];
 
 // Typical mouth-and-throat size for a speaking pitch: man 120 Hz = 1, woman 210 = 1.17, child 270 = 1.25

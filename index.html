@@ -133,8 +133,8 @@ dialog input,dialog textarea{width:100%;font:500 17px Oswald,sans-serif;color:#0
 </dialog>
 
 <script type="module">
-import { analyse } from './voice-fx.js?v=3';
-import { PRESETS, fit } from './presets.js?v=3';
+import { analyse } from './voice-fx.js?v=4';
+import { PRESETS, fit } from './presets.js?v=4';
 const $ = i => document.getElementById(i);
 const S = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const LIST = [
@@ -241,7 +241,7 @@ async function engine() {
   }
   ctx.resume(); // must start inside the tap
   if (!node) {
-    await ctx.audioWorklet.addModule('voice-fx.js?v=3');
+    await ctx.audioWorklet.addModule('voice-fx.js?v=4');
     node = new AudioWorkletNode(ctx, 'voice-fx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
     node.connect(ctx.destination);
     node.port.onmessage = onMsg;

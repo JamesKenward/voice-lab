@@ -160,7 +160,7 @@ export class VoiceEngine {
 
     if (this.kind === 'bubbles') {
       const w = this.sea[1].run(this.sea[0].run(y)) * 1.5;
-      y += (w - y) * Math.min(1, p.special * 1.4);
+      y += (w - y) * Math.min(1, p.special * 2);
     }
     y += extra;
 
@@ -231,7 +231,7 @@ class Speaker {
   reset() { this.g.length = 0; this.i = 0; this.wait = 0; this.odd = 0; this.dry = 1; }
   read(t) { const i = Math.floor(t), f = t - i, x = this.x; return i < 0 || i + 1 >= x.length ? 0 : x[i] * (1 - f) + x[i + 1] * f; }
   run(t, p, kind) {
-    const { m, sr, g } = this, growl = kind === 'growl' ? p.special : 0, hush = kind === 'whisper' ? p.special : 0;
+    const { m, sr, g } = this, growl = kind === 'growl' ? Math.min(1, p.special * 1.6) : 0, hush = kind === 'whisper' ? Math.min(1, p.special * 1.4) : 0;
     const po = 2 * (p.chipmunk - p.monster), fo = Math.max(-1.2, Math.min(1.2, 0.8 * p.chipmunk - 0.9 * p.monster + p.size));
     const plain = Math.abs(po) < 0.003 && Math.abs(fo) < 0.003 && p.flat < 0.003 && growl + hush < 0.003;
     this.dry += ((plain ? 1 : 0) - this.dry) * 0.002;
@@ -288,6 +288,7 @@ export class Player {
   // These run all the way through: softer under the words, full strength in every pause.
   extra(t, u, c, kind, a) {
     if (!a || !kind) return 0;
+    a *= 0.06; // set by ear on a phone: the 50% starting point is what used to be 3%
     const sr = this.sr, under = 1 - 0.5 * this.busy, noise = Math.random() * 2 - 1;
     const hiss = (f, q) => { const k = 2 * Math.sin(Math.PI * f / sr); this.lp += k * this.bp; const h = noise - this.lp - q * this.bp; this.bp += k * h; return this.bp; };
     const hump = (v, len) => v > 0 && v < len ? Math.sin(Math.PI * v / len) ** 0.7 : 0;
