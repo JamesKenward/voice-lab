@@ -109,8 +109,9 @@ class Cave {
 export class VoiceEngine {
   constructor(sr) {
     this.sr = sr;
-    // size (octaves, minus = bigger mouth and throat) and flat (1 = one-note) are set by presets only
-    this.t = { volume: 0.6, special: 0, size: 0, flat: 0, boost: 0 }; this.p = { ...this.t }; this.kind = '';
+    // From size onwards these are set by presets only. size: octaves, minus = bigger mouth and throat.
+    // flat: 1 = one-note, minus = more sing-song. tremor: elderly wobble. rasp: gravel.
+    this.t = { volume: 0.6, special: 0, size: 0, flat: 0, boost: 0, nasal: 0, warm: 0, bright: 0, tremor: 0, rasp: 0 }; this.p = { ...this.t }; this.kind = '';
     for (const k of FX) this.t[k] = this.p[k] = 0;
     this.k = 1 - Math.exp(-1 / (0.02 * sr));
     this.pitch = new Pitch(sr);
@@ -120,12 +121,13 @@ export class VoiceEngine {
     this.cave = new Cave(sr);
     this.f = [new Biquad('hp', 500, 0.8, sr), new Biquad('hp', 500, 0.8, sr), new Biquad('lp', 2600, 0.9, sr), new Biquad('lp', 2600, 0.9, sr)];
     this.sea = [new Biquad('lp', 650, 0.9, sr), new Biquad('lp', 900, 0.7, sr)];
+    this.tone = [new Biquad('hp', 900, 0.9, sr), new Biquad('lp', 1500, 0.9, sr), new Biquad('lp', 260, 0.7, sr), new Biquad('hp', 1900, 0.7, sr)];
     this.ph = 0; this.vp = 0; this.env = 0; this.lim = 0;
   }
-  set(params) { for (const k in params) if (k in this.t) this.t[k] = Math.min(1, Math.max(k === 'size' ? -1 : 0, +params[k] || 0)); }
+  set(params) { for (const k in params) if (k in this.t) this.t[k] = Math.min(1, Math.max(k === 'size' || k === 'flat' ? -1 : 0, +params[k] || 0)); }
   clear() {
     this.pitch.clear(); this.vib.clear(); this.comb.clear(); this.echo.clear(); this.cave.clear();
-    for (const f of [...this.f, ...this.sea]) f.clear();
+    for (const f of [...this.f, ...this.sea, ...this.tone]) f.clear();
     this.env = this.lim = 0;
   }
   glide() { const { p, t } = this; for (const k in t) p[k] += (t[k] - p[k]) * this.k; }
@@ -137,6 +139,12 @@ export class VoiceEngine {
 
     // Up to one octave up or down
     let y = shifted ? x : this.pitch.run(x, Math.pow(2, p.chipmunk - p.monster));
+
+    // Tone of a person: honky nose, chesty warmth, crisp brightness
+    if (shifted) {
+      const [h, l, w, b] = this.tone, nose = l.run(h.run(y)), chest = w.run(y), air = b.run(y);
+      y = y * (1 - 0.35 * p.nasal) + nose * 2.2 * p.nasal + chest * 1.2 * p.warm + air * 2.5 * p.bright;
+    }
 
     // Wobble: the pitch swings up and down 5 times a second
     this.vib.push(y);
@@ -228,20 +236,24 @@ export function analyse(x, sr) {
 class Speaker {
   constructor(sr) { this.sr = sr; this.g = []; this.load(new Float32Array(0), { hz: 0, at: [], per: [], talk: [] }); }
   load(x, m) { this.x = x; this.m = m; this.reset(); }
-  reset() { this.g.length = 0; this.i = 0; this.wait = 0; this.odd = 0; this.dry = 1; }
+  reset() { this.g.length = 0; this.i = 0; this.wait = 0; this.odd = 0; this.dry = 1; this.shake = 0; }
   read(t) { const i = Math.floor(t), f = t - i, x = this.x; return i < 0 || i + 1 >= x.length ? 0 : x[i] * (1 - f) + x[i + 1] * f; }
   run(t, p, kind) {
-    const { m, sr, g } = this, growl = kind === 'growl' ? Math.min(1, p.special * 1.6) : 0, hush = kind === 'whisper' ? Math.min(1, p.special * 1.4) : 0;
+    const { m, sr, g } = this, growl = Math.max(p.rasp, kind === 'growl' ? Math.min(1, p.special * 1.6) : 0), hush = kind === 'whisper' ? Math.min(1, p.special * 1.4) : 0;
     const po = 2 * (p.chipmunk - p.monster), fo = Math.max(-1.2, Math.min(1.2, 0.8 * p.chipmunk - 0.9 * p.monster + p.size));
-    const plain = Math.abs(po) < 0.003 && Math.abs(fo) < 0.003 && p.flat < 0.003 && growl + hush < 0.003;
+    const plain = Math.abs(po) < 0.003 && Math.abs(fo) < 0.003 && Math.abs(p.flat) < 0.003 && growl + hush + p.tremor < 0.003;
+    // Uneven 5 to 6 Hz shake in pitch and strength, like an older voice
+    this.shake = (this.shake + TAU * (5.4 + Math.sin(t / sr * 1.7)) / sr) % TAU;
+    const old = Math.sin(this.shake) * p.tremor;
     this.dry += ((plain ? 1 : 0) - this.dry) * 0.002;
     if (--this.wait <= 0 && t < this.x.length && m.at.length) {
       while (this.i + 1 < m.at.length && Math.abs(m.at[this.i + 1] - t) <= Math.abs(m.at[this.i] - t)) this.i++;
       while (this.i > 0 && m.at[this.i] - t > m.per[this.i]) this.i--;
       const P = m.per[this.i], f = Math.pow(2, fo); let hop = P, v = 1;
       if (m.talk[this.i]) {
-        const own = sr / P, hz = Math.max(45, Math.min(900, Math.pow(own, 1 - p.flat) * Math.pow(m.hz || own, p.flat) * Math.pow(2, po)));
+        const own = sr / P, hz = Math.max(45, Math.min(900, Math.pow(own, 1 - p.flat) * Math.pow(m.hz || own, p.flat) * Math.pow(2, po + old * 0.09)));
         hop = sr / hz * (1 + (Math.random() - 0.5) * (growl * 0.22 + hush * 0.8));
+        v *= 1 + old * 0.25;
         if (growl && (this.odd ^= 1)) v = 1 - 0.75 * growl;
         if (Math.random() < hush * 0.5) v = -v;
       }

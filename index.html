@@ -27,11 +27,13 @@ button:disabled{opacity:.3}
 #modes button.on{background:var(--pink);color:#000}
 #modes .on svg{display:none}
 #modes .on::before{content:"";width:24px;height:24px;margin:2px;border-radius:5px;background:#000}
-#presets{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 -12px 8px;padding:4px 12px;scrollbar-width:none}
-#presets::-webkit-scrollbar{display:none}
+#presets{margin-bottom:10px}
+#presets div{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 -12px 8px;padding:4px 12px;scrollbar-width:none}
+#presets div::-webkit-scrollbar{display:none}
 #presets button{flex:none;width:92px;height:104px;padding:6px 4px;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:color-mix(in srgb,var(--c) 24%,#000);color:var(--c);font-size:15px}
 #presets svg{width:70px;height:64px;color:var(--c)}
 #presets .on{background:var(--c);color:#000}#presets .on svg{color:#000;--k:var(--c)}
+#act{width:100%;text-align:left;margin-bottom:10px;padding:10px 16px;font-size:21px;line-height:1.25}#act small{display:block;font-size:14px;font-weight:500;margin-bottom:2px}
 #mine{margin-top:8px;min-height:44px;font-size:17px;background:#ffd21e;padding:6px 14px}
 #favs button.hold{position:relative;overflow:hidden}
 #favs button.hold::after{content:"";position:absolute;inset:0;background:#e00000b0;transform-origin:left;animation:hold 2s linear both}
@@ -93,6 +95,7 @@ dialog input,dialog textarea{width:100%;font:500 17px Oswald,sans-serif;color:#0
     <button id="play" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3v18l15-9z"/></svg><span>Play</span></button>
   </section>
   <section id="presets" aria-label="Ready-made voices"></section>
+  <button id="act" hidden><small>Act it out! (tap for another)</small><span></span></button>
   <section id="sliders"></section>
   <section id="row">
     <button id="mix">Surprise!</button><button id="love">I love it!</button><button id="reset">Clear</button>
@@ -133,8 +136,8 @@ dialog input,dialog textarea{width:100%;font:500 17px Oswald,sans-serif;color:#0
 </dialog>
 
 <script type="module">
-import { analyse } from './voice-fx.js?v=4';
-import { PRESETS, fit } from './presets.js?v=4';
+import { analyse } from './voice-fx.js?v=5';
+import { PRESETS, fit, hidden } from './presets.js?v=5';
 const $ = i => document.getElementById(i);
 const S = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const LIST = [
@@ -180,9 +183,20 @@ const ART = Object.fromEntries(Object.entries({
   baby: `<circle cx="62" cy="62" r="44"/><path d="M62 20q-14-14 2-16 12 2 4 10" ${line}/><circle cx="18" cy="64" r="9"/><circle cx="106" cy="64" r="9"/>${eye(46, 58, 8)}${eye(78, 58, 8)}<circle cx="36" cy="76" r="7" fill="#ff2e88" opacity=".6"/><circle cx="88" cy="76" r="7" fill="#ff2e88" opacity=".6"/>${M(53, 82, 18)}`,
   astronaut: `<circle cx="62" cy="58" r="52"/><rect x="22" y="26" width="80" height="62" rx="30" ${K}/><circle cx="48" cy="52" r="6"/><circle cx="76" cy="52" r="6"/><rect class="m" x="50" y="69" data-y="71" width="24" height="5" rx="2.5"/><path d="M34 44q4-10 14-12" ${line} opacity=".5"/><path d="M36 104h52v10H36z"/>`,
   underwater: `<path d="M10 62c14-30 42-40 66-34 16 4 28 18 34 34-6 16-18 30-34 34-24 6-52-4-66-34z" transform="matrix(-1 0 0 1 118 0)"/><path d="M96 60l26-24v50zM56 28l16-18 14 22z"/>${eye(38, 54, 8)}<circle cx="36" cy="51" r="3"/>${M(16, 76, 22)}<circle cx="12" cy="30" r="6"/><circle cx="24" cy="14" r="4"/>`,
+  butler: `<path d="M26 44q0-30 36-30t36 30v20q0 38-36 38T26 64z"/><path d="M24 46Q20 8 58 8q44-2 42 38-6-20-26-22Q40 22 24 46z" ${K} opacity=".45"/>${eye(48, 52, 5)}${eye(76, 52, 5)}<circle cx="76" cy="52" r="13" fill="none" stroke="var(--k,#000)" stroke-width="4"/><path d="M88 58q6 18 2 34" fill="none" stroke="var(--k,#000)" stroke-width="3"/><path d="M62 70q-8-6-18 4 10 4 18 0 8 4 18 0-10-10-18-4z" ${K}/>${M(50, 83, 24)}<path d="M62 106 42 97v18zM62 106l20-9v18z"/>`,
+  lady: `<path d="M20 60Q14 20 62 20t42 40q4 30-10 40H30Q16 90 20 60z" opacity=".55"/><path d="M34 54q0-24 28-24t28 24v14q0 30-28 30T34 68z"/><path d="M36 26 32 4l16 11L62 0l14 15L92 4l-4 22z"/>${eye(50, 58, 5)}${eye(74, 58, 5)}<path d="M41 50l-5-5M83 50l5-5" stroke="var(--k,#000)" stroke-width="4" stroke-linecap="round"/>${M(52, 80, 20)}<g>${[34, 45, 56, 68, 79, 90].map((x, i) => `<circle cx="${x}" cy="${[100, 106, 109, 109, 106, 100][i]}" r="5"/>`).join('')}</g>`,
+  trailer: `<path d="M24 46q0-28 38-28t38 28v18q0 42-38 42T24 64z"/><path d="M22 44h36v8q-2 16-17 16T24 54zM66 44h36l-2 10q-2 14-17 14T66 52zM56 44h12v6H56z" ${K}/>${M(42, 86, 40)}<path d="M14 6l92-6 3 14-94 8z"/><path d="M30 5l10 14M52 4l10 14M74 2l10 14M94 1l9 13" stroke="var(--k,#000)" stroke-width="6"/>`,
+  wizard: `<path d="M66 0 96 42H28zM14 42q48-14 96 0v8q-48-12-96 0z"/><path d="M32 52h60v14q8 30-30 50Q24 96 32 66z"/><path d="M34 74q12-10 28-4 16-6 28 4-2 28-28 42Q36 102 34 74z" ${K} opacity=".3"/>${eye(50, 61, 5)}${eye(74, 61, 5)}${M(51, 83, 22)}<path d="M62 14l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z" ${K}/>`,
+  granny: `<circle cx="62" cy="14" r="14"/><path d="M22 60q-4-38 40-38t40 38z" opacity=".55"/><path d="M28 56q2-26 34-26t34 26v12q0 36-34 36T28 68z"/>${eye(47, 58, 4)}${eye(77, 58, 4)}<g fill="none" stroke="var(--k,#000)" stroke-width="4"><circle cx="47" cy="58" r="13"/><circle cx="77" cy="58" r="13"/><path d="M60 56h4M34 54l-7-4M90 54l7-4"/></g>${M(50, 86, 24)}`,
+  pirate: `<path d="M24 44h76v22q0 40-38 40T24 66z"/><path d="M20 42Q22 8 62 8t42 34q-42-12-84 0zM100 40l20-10-4 16 6 10z"/><path d="M20 42q42-12 84 0v6q-42-12-84 0z" ${K}/><circle cx="46" cy="60" r="12" ${K}/><path d="M24 48l14 6M56 54l42-10" stroke="var(--k,#000)" stroke-width="4"/>${eye(78, 60, 6)}${M(42, 84, 40)}<circle cx="22" cy="80" r="7" fill="none" stroke="currentColor" stroke-width="4"/>`,
+  commentator: `<path d="M28 44h68v22q0 38-34 38T28 66z"/><path d="M26 42Q26 10 62 10t36 32zM62 34h56q-4 10-20 10H62z"/><path d="M26 42h72" stroke="var(--k,#000)" stroke-width="4"/>${eye(50, 58, 6)}${eye(76, 58, 6)}<rect x="14" y="46" width="14" height="26" rx="6"/><rect x="96" y="46" width="14" height="26" rx="6"/><path d="M22 72q2 22 24 24" ${line}/>${M(46, 82, 32)}`,
+  geezer: `<path d="M28 46h68v20q0 38-34 38T28 66z"/><path d="M18 46Q14 16 60 12q42-2 44 26l14 6q-2 8-14 6-44-10-86-4z"/><path d="M18 47q44-8 88 3" fill="none" stroke="var(--k,#000)" stroke-width="4"/>${eye(50, 61, 5)}${eye(76, 61, 5)}<path d="M42 54l14 2M84 54l-14 2" stroke="var(--k,#000)" stroke-width="4" stroke-linecap="round"/><path d="M58 68h10l-2 6h-6z" ${K}/>${M(44, 85, 30)}`,
 }).map(([k, v]) => [k, `<g fill="currentColor">${v}</g>`]));
 const byId = id => PRESETS.find(p => p.id === id);
-$('presets').innerHTML = PRESETS.map(p => `<button data-id="${p.id}" style="--c:${p.color}"><svg viewBox="0 0 124 116" aria-hidden="true">${ART[p.id]}</svg><span>${p.name}</span></button>`).join('');
+$('presets').innerHTML = [PRESETS.filter(p => !p.lines), PRESETS.filter(p => p.lines)].map(r => '<div>' + r.map(p => `<button data-id="${p.id}" style="--c:${p.color}"><svg viewBox="0 0 124 116" aria-hidden="true">${ART[p.id]}</svg><span>${p.name}</span></button>`).join('') + '</div>').join('');
+let lineNo = 0;
+function drawLine() { $('act').hidden = !preset?.lines; if (preset?.lines) $('act').lastElementChild.textContent = preset.lines[lineNo % preset.lines.length]; }
+$('act').onclick = () => { lineNo++; drawLine(); };
 $('presets').onclick = e => { const b = e.target.closest('button'); if (b) pick(byId(b.dataset.id)); };
 
 // ---------- sliders ----------
@@ -201,7 +215,7 @@ function setVal(k, v, quiet) {
   if (v && other && vals[other]) setVal(other, 0, true);
   if (!quiet) push();
 }
-const push = () => node?.port.postMessage({ kind: preset?.special?.[0] || '', params: { ...Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, v / 100])), size, flat: preset?.flat || 0, boost: preset?.boost || 0 } });
+const push = () => node?.port.postMessage({ kind: preset?.special?.[0] || '', params: { ...Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, v / 100])), size, ...hidden(preset) } });
 for (const [k] of LIST) {
   const box = $('fx-' + k); let start = null, drag = false;
   const at = e => { const r = box.getBoundingClientRect(), p = (e.clientX - r.left - 12) / (r.width - 24); if (k === 'chipmunk' || k === 'monster') pitchMoved = true; setVal(k, p * 100); };
@@ -218,6 +232,7 @@ function load(m, p = null, s = 0, moved = false) {
   const box = $('fx-special'); box.hidden = !p?.special;
   if (p?.special) { box.querySelectorAll('span').forEach(e => e.textContent = p.special[1]); $('special').setAttribute('aria-label', p.special[1]); }
   document.querySelectorAll('#presets button').forEach(b => { const on = b.dataset.id === p?.id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  drawLine();
   $('pre').innerHTML = p ? ART[p.id] : ''; $('pre').style.color = p?.color || '#fff'; $('head').style.display = p ? 'none' : '';
   push();
 }
@@ -241,7 +256,7 @@ async function engine() {
   }
   ctx.resume(); // must start inside the tap
   if (!node) {
-    await ctx.audioWorklet.addModule('voice-fx.js?v=4');
+    await ctx.audioWorklet.addModule('voice-fx.js?v=5');
     node = new AudioWorkletNode(ctx, 'voice-fx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
     node.connect(ctx.destination);
     node.port.onmessage = onMsg;
