@@ -136,7 +136,7 @@ export class VoiceEngine {
   }
   glide() { const { p, t } = this; for (const k in t) p[k] += (t[k] - p[k]) * this.k; }
   // extra = a preset's own sound (breathing, bubbles...). shifted = the pitch is already done by Player.
-  run(x, extra = 0, shifted = false) {
+  run(x, extra = 0, shifted = false, over = 0) { // over = noises laid on top, with no effects on them
     const { p, sr } = this;
     if (!shifted) this.glide();
     x += 1e-18; // keeps fading tails away from very slow tiny numbers
@@ -181,6 +181,8 @@ export class VoiceEngine {
     this.echo.push(y + e * (0.2 + 0.5 * p.echo));
     const c = this.cave.run(y, 0.7 + 0.22 * p.cave);
     y = y * (1 - 0.35 * p.cave) + e * p.echo * 0.8 + c * p.cave * 0.9;
+
+    y += over;
 
     // Volume, then a limiter so no slider mix can blast out of the speaker
     y *= p.volume * p.volume * 3 * (1 + p.boost);
@@ -247,7 +249,14 @@ export function analyse(x, sr) {
     last = i;
   }
   close();
-  return { hz, at: Int32Array.from(at), per: Float32Array.from(per), talk: Uint8Array.from(talk), loud, pos };
+  // Quiet spots between words, where a noise can butt in
+  const gaps = []; let q0 = -1, heard = false;
+  for (let i = 0; i < at.length; i++) {
+    if (loud[i] < 0.22) { if (q0 < 0) q0 = at[i]; continue; }
+    if (q0 >= 0 && heard && at[i] - q0 > sr * 0.045) gaps.push(Math.round((q0 + at[i]) / 2));
+    q0 = -1; heard = true;
+  }
+  return { gaps, hz, at: Int32Array.from(at), per: Float32Array.from(per), talk: Uint8Array.from(talk), loud, pos };
 }
 
 // Plays the recording by re-spacing its vocal pulses. Spacing sets the pitch; stretching each
@@ -259,15 +268,17 @@ class Speaker {
   // How fast to move through the recording right now
   pace(p) { const quiet = this.m.loud[this.i] < 0.05; return quiet ? p.speed / p.pause : p.speed; }
   read(t) { const i = Math.floor(t), f = t - i, x = this.x; return i < 0 || i + 1 >= x.length ? 0 : x[i] * (1 - f) + x[i + 1] * f; }
-  run(t, p, kind) {
+  // mod = what a misbehaving voice is doing to the words at this moment
+  run(t, p, kind, mod) {
     const { m, sr, g } = this, growl = Math.max(p.rasp, kind === 'growl' ? Math.min(1, p.special * 1.6) : 0), hush = kind === 'whisper' ? Math.min(1, p.special * 1.4) : 0;
-    const po = 2 * (p.chipmunk - p.monster), fo = Math.max(-1.2, Math.min(1.2, 0.8 * p.chipmunk - 0.9 * p.monster + p.size));
-    const plain = Math.abs(po) < 0.003 && Math.abs(fo) < 0.003 && Math.abs(p.flat) < 0.003 && growl + hush + p.tremor + p.fall + p.rise + p.swoop + p.creak + p.shout < 0.003 && Math.abs(p.speed - 1) < 0.003;
+    const k = mod ? mod.k : 1, po = 2 * (p.chipmunk - p.monster) * k + (mod ? mod.oct : 0), fo = k * Math.max(-1.2, Math.min(1.2, 0.8 * p.chipmunk - 0.9 * p.monster + p.size));
+    if (mod) this.dry = 0;
+    const plain = !mod && Math.abs(po) < 0.003 && Math.abs(fo) < 0.003 && Math.abs(p.flat) < 0.003 && growl + hush + p.tremor + p.fall + p.rise + p.swoop + p.creak + p.shout < 0.003 && Math.abs(p.speed - 1) < 0.003;
     // Uneven 5 to 6 Hz shake in pitch and strength, like an older voice
     this.shake = (this.shake + TAU * (5.4 + Math.sin(t / sr * 1.7)) / sr) % TAU;
     const old = Math.sin(this.shake) * p.tremor;
     this.dry += ((plain ? 1 : 0) - this.dry) * 0.002;
-    if (--this.wait <= 0 && t < this.x.length && m.at.length) {
+    if (--this.wait <= 0 && !(mod && mod.still) && t >= 0 && t < this.x.length && m.at.length) {
       while (this.i + 1 < m.at.length && Math.abs(m.at[this.i + 1] - t) <= Math.abs(m.at[this.i] - t)) this.i++;
       while (this.i > 0 && m.at[this.i] - t > m.per[this.i]) this.i--;
       const P = m.per[this.i], f = Math.pow(2, fo); let hop = P, v = 1;
@@ -277,7 +288,7 @@ class Speaker {
       const tune = p.rise * (m.pos[this.i] - 0.5) - p.fall * ends * ends * (3 - 2 * ends) + p.swoop * (big - 0.6);
       this.bend += (tune - this.bend) * Math.min(1, P / sr / 0.04);
       if (m.talk[this.i]) {
-        const own = sr / P, hz = Math.max(45, Math.min(900, Math.pow(own, 1 - p.flat) * Math.pow(m.hz || own, p.flat) * Math.pow(2, po + old * 0.09 + this.bend)));
+        const own = sr / P, hz = mod && mod.hz ? mod.hz : Math.max(45, Math.min(900, Math.pow(own, 1 - p.flat) * Math.pow(m.hz || own, p.flat) * Math.pow(2, po + old * 0.09 + this.bend)));
         hop = sr / hz * (1 + (Math.random() - 0.5) * (rough * 0.22 + hoarse * 0.2 + hush * 0.8));
         v *= 1 + old * 0.25;
         v *= 1 + (Math.random() - 0.5) * hoarse * 0.8;
@@ -302,27 +313,124 @@ class Speaker {
 export class Player {
   constructor(sr, engine) {
     this.sr = sr; this.e = engine; this.s = new Speaker(sr); this.t = 0;
+    this.s2 = new Speaker(sr); this.snd = []; this.cuts = []; this.sounds = null;
+    this.mod = { k: 1, oct: 0, pace: 1, hz: 0, still: false }; this.mod2 = { ...this.mod }; this.prog = 0;
     this.bub = []; this.lp = this.bp = 0; this.ph = 0; this.env = 0; this.busy = 0; this.clock = 0; this.air = 0;
   }
-  load(clip, marks) { this.s.load(clip, marks); this.start(); }
+  load(clip, marks) { this.s.load(clip, marks); this.s2.load(clip, marks); this.start(); }
   start() {
     this.loop(); this.clock = 0; this.busy = 0; this.bub.length = 0; this.env = 0; this.lp = this.bp = 0;
     if (this.e.kind === 'breath') this.t = -1.2 * this.sr; // one breath in before the first word
   }
-  loop() { this.t = this.e.kind === 'beeps' ? -0.4 * this.sr : 0; this.s.reset(); }
-  gap() { return ({ breath: 2.2, beeps: 1.3, stomps: 2.2 }[this.e.kind] || 0.9) * this.sr; }
+  loop() {
+    this.t = this.e.kind === 'beeps' ? -0.4 * this.sr : 0; this.s.reset(); this.s2.reset();
+    this.snd.length = 0; this.cuts = []; this.hold = 0; this.from = 0; this.prog = 0;
+    if (this.acting()) this.plan();
+  }
+  acting() { return this.sounds && ['fart', 'burp', 'helium', 'pop'].includes(this.e.kind); }
+
+  // ---------- the four voices that misbehave ----------
+  // Decide what goes wrong this time. Runs on every play, so no two are the same.
+  plan() {
+    const { sr, s } = this, n = s.x.length, gaps = s.m.gaps || [], kind = this.e.kind;
+    if (kind === 'pop') {
+      this.song = this.sounds.songs[Math.floor(Math.random() * this.sounds.songs.length)];
+      this.beat = 60 / this.song.bpm * sr; this.t = -2 * this.beat; this.clock = 0; this.e8 = -1; this.deg = 0; this.tune = 0; this.tune2 = 4; this.gi = 0; this.done = 0;
+      // The last word or two is the hook, and gets sung again and again
+      this.hook = [...gaps].reverse().find(g => n - g > 0.35 * sr && n - g < 1.6 * sr) ?? Math.max(0, n - Math.round(sr));
+      this.hooks = 2 + Math.floor(Math.random() * 2);
+      return;
+    }
+    let last = 0;
+    if (kind === 'helium') {
+      this.t = -0.5 * sr; this.play(this.sounds.sip[0], 1);
+      let next = (2 + Math.random() * 2.5) * sr;
+      for (const g of gaps) if (g - last > next && n - g > 1.2 * sr) { this.cuts.push({ at: g }); last = g; next = (2 + Math.random() * 2.5) * sr; }
+    } else {
+      for (const g of gaps) if (g - last > 0.6 * sr && n - g > 0.25 * sr && Math.random() < 0.7) { this.cuts.push({ at: g }); last = g; }
+      // Nobody paused? Interrupt them anyway.
+      if (!this.cuts.length && n > 1.1 * sr) this.cuts.push({ at: Math.round(n * (0.35 + Math.random() * 0.35)) });
+    }
+    this.cuts.push({ at: n, end: true });
+  }
+  play(b, g = 1, wait = 0) { if (b) this.snd.push({ b, g, i: -Math.round(wait * this.sr) }); }
+  // Louder talking makes a bigger noise
+  fire(cut) {
+    const { sr, s, sounds } = this, kind = this.e.kind, m = s.m;
+    if (kind === 'helium') { const b = sounds.pop[Math.floor(Math.random() * sounds.pop.length)]; this.play(b); this.hold = b.length + 0.15 * sr; return; }
+    let v = 0, c = 0; for (let i = 0; i < m.at.length; i++) if (m.at[i] > cut.at - 0.7 * sr && m.at[i] <= cut.at) { v += m.loud[i]; c++; }
+    const set = sounds[kind], top = set.length - 1, huge = cut.end && Math.random() < 0.45;
+    const size = Math.min(1, (c ? v / c : 0.5) * 0.9 + Math.random() * 0.45), b = set[huge ? top : Math.min(Math.max(0, top - 1), Math.floor(size * top))];
+    this.play(b, huge ? 1.15 : 0.75 + 0.35 * size);
+    this.hold = b.length * 0.92;
+    // A tiny one, or a giggle, after a moment of silence
+    if (huge || (cut.end && Math.random() < 0.4)) { const x = kind === 'fart' ? sounds.squeak : sounds.giggle; this.play(x[Math.floor(Math.random() * x.length)], 0.8, b.length / sr + 0.45); }
+  }
+  misbehave(n) {
+    const { sr, mod } = this;
+    mod.k = 1; mod.oct = 0; mod.pace = 1; mod.hz = 0; mod.still = this.hold > 0;
+    if (this.hold > 0) this.hold--;
+    if (this.e.kind === 'pop') return this.sing(n);
+    const c = this.cuts[0];
+    if (c && !mod.still && this.t >= c.at) { this.cuts.shift(); this.from = c.at; this.fire(c); mod.still = true; }
+    const next = this.cuts[0];
+    if (this.e.kind === 'helium') { // fills up from normal to frantic, then bursts
+      const p = mod.still || !next ? 0 : Math.max(0, Math.min(1, (this.t - this.from) / (next.at - this.from)));
+      this.prog = p; mod.k = 0.12 + 0.88 * Math.pow(p, 1.3); mod.pace = 0.95 + 0.6 * p;
+    } else { // the voice strains just before it happens
+      const d = next ? (next.at - this.t) / (0.45 * sr) : 1, p = mod.still || d < 0 ? 0 : Math.max(0, 1 - d);
+      this.prog = mod.still ? 1 : p; mod.oct = p * 0.45 + p * 0.07 * Math.sin(this.t / sr * TAU * 11); mod.pace = 1 - 0.3 * p;
+    }
+  }
+  sing(n) {
+    const { sr, mod, mod2, song, beat } = this, half = beat / 2, e = Math.floor(this.clock / half), m = this.s.m;
+    if (e !== this.e8) {
+      this.e8 = e; const ch = song.chords[(e >> 3) % 4];
+      if (e % 4 === 0 || Math.random() < 0.6) { // hop to a nearby note of the chord
+        const near = [ch - 7, ch - 5, ch - 3, ch, ch + 2, ch + 4].filter(d => d > -4 && d < 8 && Math.abs(d - this.deg) < 6);
+        this.deg = near[Math.floor(Math.random() * near.length)] ?? ch;
+      }
+      this.at8 = this.clock;
+    }
+    const glide = 1 / (0.018 * sr), semis = d => 12 * Math.floor(d / 7) + [0, 2, 4, 5, 7, 9, 11][((d % 7) + 7) % 7];
+    this.tune += (semis(this.deg) - this.tune) * glide; this.tune2 += (semis(this.deg + 2) - this.tune2) * glide;
+    const base = song.root * Math.pow(2, Math.round(Math.log2((m.hz || 220) * 1.1 / song.root)));
+    const vib = 1 + 0.013 * Math.sin(this.clock / sr * TAU * 5.6) * Math.min(1, (this.clock - this.at8) / (0.2 * sr));
+    mod.hz = base * Math.pow(2, this.tune / 12) * vib; mod2.hz = base * Math.pow(2, this.tune2 / 12) * vib;
+    // Hold the vowels, hurry the rest, and start each word on the beat
+    const i = this.s.i; mod.pace = m.talk[i] && m.loud[i] > 0.4 ? 0.6 : 1.1;
+    const wait = () => { const r = half - this.clock % half; if (r > 0.02 * sr) { this.hold = r; mod.still = true; } };
+    const gaps = m.gaps || [];
+    if (!mod.still && this.gi < gaps.length && this.t >= gaps[this.gi]) { this.gi++; wait(); }
+    if (this.t >= n && this.done < this.hooks) { this.done++; this.t = this.hook; this.gi = gaps.filter(g => g <= this.hook).length; wait(); if (this.done === this.hooks) this.last = true; }
+    else if (this.t >= n && this.last) { this.last = false; this.play(this.sounds.cheer[0], 0.8); }
+    mod2.still = mod.still; mod2.pace = mod.pace; this.prog = 1 - (this.clock % beat) / beat;
+  }
+  noises(n) {
+    const list = this.snd; let y = 0, busy = false;
+    for (let j = list.length - 1; j >= 0; j--) { const s = list[j]; if (s.i >= 0) { y += s.b[s.i] * s.g; busy = true; } if (++s.i >= s.b.length) list.splice(j, 1); }
+    this.noisy = busy;
+    if (this.e.kind === 'pop') { const b = this.song.buf, over = this.t - n; y += b[this.clock % b.length] * 0.42 * (over > 0 ? Math.max(0, 1 - over / (1.6 * this.sr)) : 1); }
+    return y * this.e.p.special * 1.7;
+  }
+  gap() { return ({ fart: 0.7, burp: 0.7, helium: 0.6, pop: 2.4, breath: 2.2, beeps: 1.3, stomps: 2.2 }[this.e.kind] || 0.9) * this.sr; }
   next() {
     const e = this.e, sr = this.sr, n = this.s.x.length;
     e.glide();
-    if (this.t >= n + this.gap()) this.loop();
-    let x = this.s.run(this.t, e.p, e.kind);
+    if (this.t >= n + this.gap() && !this.snd.length) this.loop();
+    const act = this.acting(); let over = 0;
+    if (act) { if (e.kind !== this.was) { this.was = e.kind; this.loop(); } this.misbehave(n); over = this.noises(n); } else this.was = '';
+    const mod = act ? this.mod : null;
+    let x = this.s.run(this.t, e.p, e.kind, mod);
+    // From the first repeat of the hook, a backing singer joins in
+    if (act && e.kind === 'pop') { const h = this.s2.run(this.t, e.p, e.kind, this.mod2); if (this.done) x = x * 0.85 + h * 0.5; }
     this.env += (Math.abs(x) - this.env) * (Math.abs(x) > this.env ? 0.02 : 0.0008);
     const said = Math.min(1, this.env * 8); // how much talking there is right now, let go slowly
     this.busy += (said - this.busy) / (sr * (said > this.busy ? 0.03 : 0.15));
     const y = this.extra(this.t / sr, (this.t - n) / sr, this.clock / sr, e.kind, e.p.special);
-    this.t += this.t >= 0 && this.t < n ? this.s.pace(e.p) : 1; this.clock++;
+    if (!(mod && mod.still)) this.t += this.t >= 0 && this.t < n ? this.s.pace(e.p) * (mod ? mod.pace : 1) : 1; this.clock++;
     if (e.p.airy > 0.003) { const h = Math.random() * 2 - 1; this.air += (h - this.air) * 0.25; x = x * (1 - 0.25 * e.p.airy) + (h - this.air) * this.env * 0.55 * e.p.airy; }
-    return e.run(x, y, true);
+    return e.run(x, y, true, over);
   }
   // t = seconds from the start of the words, u = seconds since they ended, c = seconds since Play.
   // These run all the way through: softer under the words, full strength in every pause.
@@ -392,7 +500,9 @@ if (typeof registerProcessor !== 'undefined') {
       this.port.onmessage = ({ data: m }) => {
         if (m.params) this.e.set(m.params);
         if ('guard' in m) this.guard = m.guard;
+        if (m.sounds) this.pl.sounds = m.sounds;
         if ('kind' in m) this.e.kind = m.kind;
+        if (m.again) this.pl.start();
         if (m.clip) this.pl.load(m.clip, m.marks);
         if (m.mode) {
           if (this.mode === 'rec' && m.mode !== 'rec') {
@@ -423,7 +533,7 @@ if (typeof registerProcessor !== 'undefined') {
       }
       this.lc += o.length;
       if (this.lc > sampleRate / 30) {
-        this.port.postMessage({ level: this.li, out: this.lo, howl: this.g.hit });
+        this.port.postMessage({ level: this.li, out: this.lo, prog: this.pl.prog, noisy: !!this.pl.noisy, howl: this.g.hit });
         this.li = this.lo = this.lc = 0; this.g.hit = false;
       }
       return true;

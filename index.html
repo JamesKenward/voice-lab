@@ -27,13 +27,12 @@ button:disabled{opacity:.3}
 #modes button.on{background:var(--pink);color:#000}
 #modes .on svg{display:none}
 #modes .on::before{content:"";width:24px;height:24px;margin:2px;border-radius:5px;background:#000}
-#presets{margin-bottom:10px}
-#presets div{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 -12px 8px;padding:4px 12px;scrollbar-width:none}
-#presets div::-webkit-scrollbar{display:none}
-#presets button{flex:none;width:92px;height:104px;padding:6px 4px;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:color-mix(in srgb,var(--c) 24%,#000);color:var(--c);font-size:15px}
-#presets svg{width:70px;height:64px;color:var(--c)}
-#presets .on{background:var(--c);color:#000}#presets .on svg{color:#000;--k:var(--c)}
-#act{width:100%;text-align:left;margin-bottom:10px;padding:10px 16px;font-size:21px;line-height:1.25}#act small{display:block;font-size:14px;font-weight:500;margin-bottom:2px}
+#presets{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+#presets button{height:158px;padding:8px 6px 10px;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:var(--c);color:#000;font-size:20px}
+#presets svg{width:112px;height:104px;color:#000;--k:var(--c)}
+#presets .on{box-shadow:0 0 0 5px #000,0 0 0 9px #fff}
+#tinkerBtn{width:100%;background:#2b2b2b;color:#fff;margin-top:4px}
+#tinker{margin-top:12px}
 #mine{margin-top:8px;min-height:44px;font-size:17px;background:#ffd21e;padding:6px 14px}
 #favs button.hold{position:relative;overflow:hidden}
 #favs button.hold::after{content:"";position:absolute;inset:0;background:#e00000b0;transform-origin:left;animation:hold 2s linear both}
@@ -66,7 +65,7 @@ dialog p{margin:0 0 12px}
 dialog button{background:var(--pink)}
 dialog .plain{background:#e8e8e8}
 dialog input,dialog textarea{width:100%;font:500 17px Oswald,sans-serif;color:#000;background:#fff;border:2px solid #000;border-radius:12px;padding:10px;-webkit-user-select:text;user-select:text}
-.bar{display:grid;grid-template-columns:112px 1fr 60px;gap:8px;align-items:center;margin-bottom:6px;font-size:16px}
+.bar{display:grid;grid-template-columns:120px 1fr 78px;gap:8px;align-items:center;margin-bottom:6px;font-size:16px}
 .bar i{display:block;height:18px;border-radius:5px;background:var(--c);width:calc(var(--w)*1%);min-width:2px}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 </style>
@@ -95,12 +94,15 @@ dialog input,dialog textarea{width:100%;font:500 17px Oswald,sans-serif;color:#0
     <button id="play" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3v18l15-9z"/></svg><span>Play</span></button>
   </section>
   <section id="presets" aria-label="Ready-made voices"></section>
-  <button id="act" hidden><small>Act it out! (tap for another)</small><span></span></button>
+  <section id="vol"></section>
+  <button id="tinkerBtn" aria-expanded="false" aria-controls="tinker">Tinker with the voice</button>
+  <section id="tinker" hidden>
   <section id="sliders"></section>
   <section id="row">
     <button id="mix">Surprise!</button><button id="love">I love it!</button><button id="reset">Clear</button>
   </section>
   <section id="favs" aria-label="Voices you love"></section>
+  </section>
   <section class="opts">
     <button id="adult">Grown-ups</button>
   </section>
@@ -125,8 +127,8 @@ dialog input,dialog textarea{width:100%;font:500 17px Oswald,sans-serif;color:#0
 </dialog>
 
 <dialog id="stats">
-  <h2>What they liked</h2>
-  <p>Seconds each voice was playing. Sliders only count when no ready-made voice is chosen. Voices are never uploaded or saved; these numbers stay on this phone.</p>
+  <h2>What made them laugh</h2>
+  <p>How many times each voice was tapped to hear it, then how long it played. Voices are never uploaded or saved; these numbers stay on this phone.</p>
   <label for="who">Tester (a nickname or age is enough)</label>
   <input id="who" maxlength="30" autocomplete="off">
   <div id="bars" style="margin-top:14px"></div>
@@ -136,8 +138,9 @@ dialog input,dialog textarea{width:100%;font:500 17px Oswald,sans-serif;color:#0
 </dialog>
 
 <script type="module">
-import { analyse } from './voice-fx.js?v=6';
-import { PRESETS, fit, hidden } from './presets.js?v=6';
+import { analyse } from './voice-fx.js?v=7';
+import { loadSounds } from './sounds.js?v=7';
+import { PRESETS, fit, hidden } from './presets.js?v=7';
 const $ = i => document.getElementById(i);
 const S = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const LIST = [
@@ -152,11 +155,12 @@ const LIST = [
   ['volume', 'Volume', '#ffffff', '<path d="M3 9v6h4l6 5V4L7 9zM17 9q3 3 0 6M20 6q5 6 0 12"/>'],
 ];
 const FXS = LIST.slice(1, 8), COL = Object.fromEntries(LIST.map(l => [l[0], l[2]])), NAME = Object.fromEntries(LIST.map(l => [l[0], l[1]]));
+const ACTS = new Set(PRESETS.map(p => p.id));
 const vals = Object.fromEntries(LIST.map(l => [l[0], l[0] === 'volume' ? 60 : 0]));
 
 // ---------- saved numbers (this phone only) ----------
 const KEY = 'holler-voice-lab-1';
-const fresh = () => ({ v: 2, who: '', hz: 0, pre: {}, at: new Date().toLocaleString(), secs: {}, loves: [] });
+const fresh = () => ({ v: 2, who: '', hz: 0, pre: {}, plays: {}, at: new Date().toLocaleString(), secs: {}, loves: [] });
 let kids;
 try { kids = JSON.parse(localStorage.getItem(KEY)); } catch {}
 if (!Array.isArray(kids) || !kids.length) kids = [fresh()];
@@ -164,6 +168,7 @@ for (const k of kids) if (k.v !== 2) { // first version: pitch sliders went half
   k.v = 2; k.hz = 0; k.pre = {};
   k.loves = k.loves.map(m => { for (const s of ['chipmunk', 'monster']) if (m[s]) m[s] = Math.round(m[s] / 2); return { m, p: '', s: 0 }; });
 }
+for (const k of kids) k.plays ??= {};
 let kid = kids[kids.length - 1];
 let preset = null, size = 0, pitchMoved = false;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kids)); } catch {} };
@@ -173,30 +178,13 @@ const K = 'fill="var(--k,#000)"', M = (x, y, w) => `<rect class="m" x="${x}" y="
 const eye = (x, y, r = 7) => `<circle cx="${x}" cy="${y}" r="${r}" ${K}/>`;
 const line = 'fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"';
 const ART = Object.fromEntries(Object.entries({
-  villain: `<path d="M62 2 74 22H50zM8 14l26 22-10 26zM116 14 90 36l10 26z"/><path d="M62 14c-26 0-40 16-40 40v20l18 34h44l18-34V54c0-24-14-40-40-40z"/><path d="M28 44l34 10 34-10v14L62 68 28 58z" ${K}/><circle cx="48" cy="56" r="4"/><circle cx="76" cy="56" r="4"/><path d="M62 74v8M42 72l4 8M82 72l-4 8" stroke="var(--k,#000)" stroke-width="4" stroke-linecap="round"/>${M(46, 93, 32)}`,
-  robot: `<path d="M59 6h6v16h-6z"/><circle cx="62" cy="7" r="7"/><rect x="22" y="20" width="80" height="82" rx="10"/><path d="M10 46h8v28h-8zM106 46h8v28h-8z"/><rect x="36" y="40" width="18" height="16" ${K}/><rect x="70" y="40" width="18" height="16" ${K}/>${M(38, 80, 48)}`,
-  alien: `<path d="M62 14C28 14 16 38 22 60c6 24 26 46 40 46s34-22 40-46c6-22-6-46-40-46z"/><path d="M40 20 28 4M84 20 96 4" ${line}/><circle cx="27" cy="5" r="5"/><circle cx="97" cy="5" r="5"/><ellipse cx="43" cy="54" rx="13" ry="9" transform="rotate(28 43 54)" ${K}/><ellipse cx="81" cy="54" rx="13" ry="9" transform="rotate(-28 81 54)" ${K}/>${M(52, 86, 20)}`,
-  giant: `<path d="M24 50a38 44 0 0 1 76 0v18q0 40-38 44-38-4-38-44z"/><path d="M24 34q38-20 76 0L94 12Q62-6 30 12z" ${K} opacity=".4"/>${eye(48, 50, 6)}${eye(76, 50, 6)}<path d="M36 38h20M68 38h20" stroke="var(--k,#000)" stroke-width="6"/>${M(46, 82, 32)}<path d="M2 112V98l8-8 8 8v14zM106 112V98l8-8 8 8v14z"/>`,
-  ghost: `<path d="M22 108V52a40 44 0 0 1 80 0v56l-14-12-13 12-13-12-13 12-13-12z"/><ellipse cx="48" cy="48" rx="7" ry="10" ${K}/><ellipse cx="76" cy="48" rx="7" ry="10" ${K}/>${M(52, 76, 20)}`,
-  chipmunk: `<circle cx="32" cy="26" r="16"/><circle cx="92" cy="26" r="16"/><path d="M62 16c28 0 38 18 40 38 12 34-14 50-40 50S10 88 22 54c2-20 12-38 40-38z"/>${eye(46, 50)}${eye(78, 50)}<path d="M56 62h12l-6 7z" ${K}/>${M(46, 80, 32)}<path d="M53 80h8v14h-8zM63 80h8v14h-8z" fill="#fff" stroke="var(--k,#000)"/>`,
-  dragon: `<path d="M34 34 20 4l28 18zM90 34l14-30-28 18zM62 2l9 18H53z"/><path d="M62 16c26 0 36 16 36 34l10 28q2 28-46 28T16 78l10-28c0-18 10-34 36-34z"/><path d="M36 40l20 8q-6 12-18 6zM88 40l-20 8q6 12 18 6z" ${K}/><circle cx="50" cy="72" r="4" ${K}/><circle cx="74" cy="72" r="4" ${K}/>${M(34, 90, 56)}`,
-  baby: `<circle cx="62" cy="62" r="44"/><path d="M62 20q-14-14 2-16 12 2 4 10" ${line}/><circle cx="18" cy="64" r="9"/><circle cx="106" cy="64" r="9"/>${eye(46, 58, 8)}${eye(78, 58, 8)}<circle cx="36" cy="76" r="7" fill="#ff2e88" opacity=".6"/><circle cx="88" cy="76" r="7" fill="#ff2e88" opacity=".6"/>${M(53, 82, 18)}`,
-  astronaut: `<circle cx="62" cy="58" r="52"/><rect x="22" y="26" width="80" height="62" rx="30" ${K}/><circle cx="48" cy="52" r="6"/><circle cx="76" cy="52" r="6"/><rect class="m" x="50" y="69" data-y="71" width="24" height="5" rx="2.5"/><path d="M34 44q4-10 14-12" ${line} opacity=".5"/><path d="M36 104h52v10H36z"/>`,
-  underwater: `<path d="M10 62c14-30 42-40 66-34 16 4 28 18 34 34-6 16-18 30-34 34-24 6-52-4-66-34z" transform="matrix(-1 0 0 1 118 0)"/><path d="M96 60l26-24v50zM56 28l16-18 14 22z"/>${eye(38, 54, 8)}<circle cx="36" cy="51" r="3"/>${M(16, 76, 22)}<circle cx="12" cy="30" r="6"/><circle cx="24" cy="14" r="4"/>`,
-  butler: `<path d="M26 44q0-30 36-30t36 30v20q0 38-36 38T26 64z"/><path d="M24 46Q20 8 58 8q44-2 42 38-6-20-26-22Q40 22 24 46z" ${K} opacity=".45"/>${eye(48, 52, 5)}${eye(76, 52, 5)}<circle cx="76" cy="52" r="13" fill="none" stroke="var(--k,#000)" stroke-width="4"/><path d="M88 58q6 18 2 34" fill="none" stroke="var(--k,#000)" stroke-width="3"/><path d="M62 70q-8-6-18 4 10 4 18 0 8 4 18 0-10-10-18-4z" ${K}/>${M(50, 83, 24)}<path d="M62 106 42 97v18zM62 106l20-9v18z"/>`,
-  lady: `<path d="M20 60Q14 20 62 20t42 40q4 30-10 40H30Q16 90 20 60z" opacity=".55"/><path d="M34 54q0-24 28-24t28 24v14q0 30-28 30T34 68z"/><path d="M36 26 32 4l16 11L62 0l14 15L92 4l-4 22z"/>${eye(50, 58, 5)}${eye(74, 58, 5)}<path d="M41 50l-5-5M83 50l5-5" stroke="var(--k,#000)" stroke-width="4" stroke-linecap="round"/>${M(52, 80, 20)}<g>${[34, 45, 56, 68, 79, 90].map((x, i) => `<circle cx="${x}" cy="${[100, 106, 109, 109, 106, 100][i]}" r="5"/>`).join('')}</g>`,
-  trailer: `<path d="M24 46q0-28 38-28t38 28v18q0 42-38 42T24 64z"/><path d="M22 44h36v8q-2 16-17 16T24 54zM66 44h36l-2 10q-2 14-17 14T66 52zM56 44h12v6H56z" ${K}/>${M(42, 86, 40)}<path d="M14 6l92-6 3 14-94 8z"/><path d="M30 5l10 14M52 4l10 14M74 2l10 14M94 1l9 13" stroke="var(--k,#000)" stroke-width="6"/>`,
-  wizard: `<path d="M66 0 96 42H28zM14 42q48-14 96 0v8q-48-12-96 0z"/><path d="M32 52h60v14q8 30-30 50Q24 96 32 66z"/><path d="M34 74q12-10 28-4 16-6 28 4-2 28-28 42Q36 102 34 74z" ${K} opacity=".3"/>${eye(50, 61, 5)}${eye(74, 61, 5)}${M(51, 83, 22)}<path d="M62 14l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z" ${K}/>`,
-  granny: `<circle cx="62" cy="14" r="14"/><path d="M22 60q-4-38 40-38t40 38z" opacity=".55"/><path d="M28 56q2-26 34-26t34 26v12q0 36-34 36T28 68z"/>${eye(47, 58, 4)}${eye(77, 58, 4)}<g fill="none" stroke="var(--k,#000)" stroke-width="4"><circle cx="47" cy="58" r="13"/><circle cx="77" cy="58" r="13"/><path d="M60 56h4M34 54l-7-4M90 54l7-4"/></g>${M(50, 86, 24)}`,
-  pirate: `<path d="M24 44h76v22q0 40-38 40T24 66z"/><path d="M20 42Q22 8 62 8t42 34q-42-12-84 0zM100 40l20-10-4 16 6 10z"/><path d="M20 42q42-12 84 0v6q-42-12-84 0z" ${K}/><circle cx="46" cy="60" r="12" ${K}/><path d="M24 48l14 6M56 54l42-10" stroke="var(--k,#000)" stroke-width="4"/>${eye(78, 60, 6)}${M(42, 84, 40)}<circle cx="22" cy="80" r="7" fill="none" stroke="currentColor" stroke-width="4"/>`,
-  commentator: `<path d="M28 44h68v22q0 38-34 38T28 66z"/><path d="M26 42Q26 10 62 10t36 32zM62 34h56q-4 10-20 10H62z"/><path d="M26 42h72" stroke="var(--k,#000)" stroke-width="4"/>${eye(50, 58, 6)}${eye(76, 58, 6)}<rect x="14" y="46" width="14" height="26" rx="6"/><rect x="96" y="46" width="14" height="26" rx="6"/><path d="M22 72q2 22 24 24" ${line}/>${M(46, 82, 32)}`,
-  geezer: `<path d="M28 46h68v20q0 38-34 38T28 66z"/><path d="M18 46Q14 16 60 12q42-2 44 26l14 6q-2 8-14 6-44-10-86-4z"/><path d="M18 47q44-8 88 3" fill="none" stroke="var(--k,#000)" stroke-width="4"/>${eye(50, 61, 5)}${eye(76, 61, 5)}<path d="M42 54l14 2M84 54l-14 2" stroke="var(--k,#000)" stroke-width="4" stroke-linecap="round"/><path d="M58 68h10l-2 6h-6z" ${K}/>${M(44, 85, 30)}`,
+  fart: `<path d="M30 40 22 18l20 12zM94 40l8-22-20 12z"/><path d="M62 24c30 0 44 20 44 44 0 26-20 40-44 40S18 94 18 68c0-24 14-44 44-44z"/><path d="M34 52l20 8M90 52l-20 8" stroke="var(--k,#000)" stroke-width="5" stroke-linecap="round"/>${eye(46, 64, 6)}${eye(78, 64, 6)}<path d="M50 90l4 7 4-7zM66 90l4 7 4-7z" fill="#fff"/>${M(42, 88, 40)}<g class="puff"><circle cx="112" cy="92" r="9"/><circle cx="104" cy="104" r="8"/><circle cx="119" cy="105" r="7"/></g>`,
+  burp: `<circle cx="62" cy="64" r="42"/><path d="M62 24q-14-14 2-18 12 2 4 12" ${line}/><circle cx="20" cy="66" r="8"/><circle cx="104" cy="66" r="8"/><path d="M38 56q8-8 16 0M70 56q8-8 16 0" fill="none" stroke="var(--k,#000)" stroke-width="5" stroke-linecap="round"/>${M(44, 82, 36)}<path d="M40 104h44l-8 12H48z"/><g class="puff" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"><path d="M110 78q8 8 0 18M14 78q-8 8 0 18"/></g>`,
+  helium: `<circle cx="34" cy="26" r="13"/><circle cx="90" cy="26" r="13"/><circle cx="34" cy="26" r="6" ${K}/><circle cx="90" cy="26" r="6" ${K}/><path d="M62 18c24 0 34 16 36 34 16 18 8 54-36 54S10 70 26 52c2-18 12-34 36-34z"/>${eye(48, 48, 7)}${eye(76, 48, 7)}<circle cx="46" cy="46" r="2.5"/><circle cx="74" cy="46" r="2.5"/><path d="M57 60h10l-5 6z" ${K}/><path d="M56 80h5v9h-5zM63 80h5v9h-5z" fill="#fff"/>${M(50, 78, 24)}<path d="M36 72 20 68M36 78l-16 2M88 72l16-4M88 78l16 2" stroke="var(--k,#000)" stroke-width="3" stroke-linecap="round"/>`,
+  pop: `<path d="M18 62Q8 26 34 22 40 2 62 8q22-6 28 14 26 4 16 40z"/><path d="M30 50q2-22 32-22t32 22v18q0 36-32 36T30 68z"/><path d="M30 50q2-20 32-20t32 20l-4 2q-28-14-56 0z" ${K} opacity=".35"/><path d="M46 44l5 9 10 1-7 7 2 10-10-5-10 5 2-10-7-7 10-1zM78 44l5 9 10 1-7 7 2 10-10-5-10 5 2-10-7-7 10-1z" ${K}/>${M(46, 86, 32)}<path d="M100 116l-6-30" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="92" cy="82" r="11"/><circle cx="92" cy="82" r="11" fill="none" stroke="var(--k,#000)" stroke-width="3"/>`,
 }).map(([k, v]) => [k, `<g fill="currentColor">${v}</g>`]));
 const byId = id => PRESETS.find(p => p.id === id);
-$('presets').innerHTML = [PRESETS.filter(p => !p.lines), PRESETS.filter(p => p.lines)].map(r => '<div>' + r.map(p => `<button data-id="${p.id}" style="--c:${p.color}"><svg viewBox="0 0 124 116" aria-hidden="true">${ART[p.id]}</svg><span>${p.name}</span></button>`).join('') + '</div>').join('');
-let lineNo = 0;
-function drawLine() { $('act').hidden = !preset?.lines; if (preset?.lines) $('act').lastElementChild.textContent = preset.lines[lineNo % preset.lines.length]; }
-$('act').onclick = () => { lineNo++; drawLine(); };
+$('presets').innerHTML = PRESETS.map(p => `<button data-id="${p.id}" style="--c:${p.color}"><svg viewBox="0 0 124 116" aria-hidden="true">${ART[p.id]}</svg><span>${p.name}</span></button>`).join('');
 $('presets').onclick = e => { const b = e.target.closest('button'); if (b) pick(byId(b.dataset.id)); };
 
 // ---------- sliders ----------
@@ -204,6 +192,8 @@ $('sliders').innerHTML = LIST.map(([k, n, c, d]) => {
   const inner = `${S(d)}<span>${n}</span><output></output>`;
   return `<div class="fx" id="fx-${k}" style="--c:${c}"><input type="range" id="${k}" min="0" max="100" aria-label="${n}"><div aria-hidden="true">${inner}</div><div class="fill" aria-hidden="true">${inner}</div></div>`;
 }).join('');
+$('vol').append($('fx-volume'));
+$('tinkerBtn').onclick = () => { const open = $('tinker').hidden; $('tinker').hidden = !open; $('tinkerBtn').setAttribute('aria-expanded', open); $('tinkerBtn').textContent = open ? 'Hide the sliders' : 'Tinker with the voice'; };
 function setVal(k, v, quiet) {
   v = Math.round(Math.min(100, Math.max(0, v)));
   vals[k] = v;
@@ -232,20 +222,21 @@ function load(m, p = null, s = 0, moved = false) {
   const box = $('fx-special'); box.hidden = !p?.special;
   if (p?.special) { box.querySelectorAll('span').forEach(e => e.textContent = p.special[1]); $('special').setAttribute('aria-label', p.special[1]); }
   document.querySelectorAll('#presets button').forEach(b => { const on = b.dataset.id === p?.id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  drawLine();
   $('pre').innerHTML = p ? ART[p.id] : ''; $('pre').style.color = p?.color || '#fff'; $('head').style.display = p ? 'none' : '';
   push();
 }
+// Every tap is a fresh performance, so mashing the button is part of the fun
 function pick(p) {
-  if (preset === p) return load({});
-  const f = fit(p, kid.hz);
-  load({ ...p, special: undefined, chipmunk: f.chipmunk, monster: f.monster }, p, f.size);
-  if (!clip && mode === 'idle') say(kid.hz ? 'Now tap Record!' : 'Tap My voice so it fits you');
-  else if (!kid.hz) say('Tap My voice so it fits you');
+  if (mode === 'rec' || busy) return;
+  if (preset !== p) { const f = fit(p, kid.hz); load({ ...p, special: undefined, chipmunk: f.chipmunk, monster: f.monster }, p, f.size); }
+  if (!clip) return say('Now tap Record and talk!');
+  kid.plays[p.id] = (kid.plays[p.id] || 0) + 1; save();
+  if (mode === 'play') node.port.postMessage({ again: true }); else startPlay();
+  say(['Ha! Tap it again!', 'Different every time!', 'Again! Again!', 'What did you just say?!'][Math.floor(Math.random() * 4)]);
 }
 
 // ---------- sound ----------
-let ctx, node, stream, src, checking = false, again = 'rec', mode = 'idle', busy = false, chunks = [], clip = null, recStart = 0, level = 0, outLevel = 0;
+let prog = 0, noisy = false, ctx, node, stream, src, checking = false, again = 'rec', mode = 'idle', busy = false, chunks = [], clip = null, recStart = 0, level = 0, outLevel = 0;
 const say = t => { if ($('say').textContent !== t) $('say').textContent = t; };
 const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} };
 
@@ -256,11 +247,12 @@ async function engine() {
   }
   ctx.resume(); // must start inside the tap
   if (!node) {
-    await ctx.audioWorklet.addModule('voice-fx.js?v=6');
+    await ctx.audioWorklet.addModule('voice-fx.js?v=7');
     node = new AudioWorkletNode(ctx, 'voice-fx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
     node.connect(ctx.destination);
     node.port.onmessage = onMsg;
     push();
+    loadSounds(ctx).then(sounds => { node.port.postMessage({ sounds }); });
   }
 }
 async function openMic() {
@@ -288,7 +280,7 @@ function stop() {
   if (mode === 'idle') return;
   const was = mode; setMode('idle');
   closeMic();
-  say(was === 'rec' ? 'Got it!' : clip ? 'Tap Play to hear it again' : 'Tap Record and talk!');
+  say(was === 'rec' ? 'Got it!' : clip ? 'Tap a funny voice!' : 'Tap Record and talk!');
 }
 function onMsg({ data: m }) {
   if (m.rec) {
@@ -296,7 +288,7 @@ function onMsg({ data: m }) {
     if (m.end) finishRec();
     return;
   }
-  level = m.level; outLevel = m.out;
+  level = m.level; outLevel = m.out; prog = m.prog; noisy = m.noisy;
   if (mode === 'rec' && checking) {
     const s = (performance.now() - recStart) / 1000;
     $('meter').firstChild.style.width = Math.min(100, s / 5 * 100) + '%';
@@ -329,12 +321,12 @@ function setVoice(x) {
   if (!hz) return voiceFail();
   checking = false; kid.hz = Math.round(hz); save(); drawMine(); $('voice').close();
   if (preset && !pitchMoved) { const f = fit(preset, hz); size = f.size; setVal('chipmunk', f.chipmunk, true); setVal('monster', f.monster, true); push(); }
-  say('Got your voice! Now pick a picture');
+  say(clip ? 'Got your voice! Now pick a funny one' : 'Got your voice! Now tap Record');
 }
 const drawMine = () => { $('mine').textContent = kid.hz ? `My voice: ${kid.hz < 155 ? 'low' : kid.hz < 235 ? 'middle' : 'high'}` : 'My voice'; };
 async function startPlay() {
   await engine(); session('playback');
-  setMode('play'); say('Now slide the colours!');
+  setMode('play'); if (!preset) say('Now pick a funny voice!');
 }
 async function go(m) {
   if (busy) return;
@@ -409,7 +401,7 @@ $('mix').onclick = () => {
 $('reset').onclick = () => load({});
 $('love').onclick = () => {
   const m = Object.fromEntries([...FXS.map(f => f[0]), 'special'].filter(k => vals[k]).map(k => [k, vals[k]]));
-  if (!preset && !Object.keys(m).length) return say('Pick a voice or slide some colours first!');
+  if (!preset && !Object.keys(m).length) return say('Pick a voice first!');
   const l = { m, p: preset?.id || '', s: size };
   if (kid.loves.some(o => JSON.stringify(o) === JSON.stringify(l))) return say('You already saved this one!');
   kid.loves.push(l); save(); drawFavs(); say('Saved! Tap its button to get it back');
@@ -421,7 +413,8 @@ function askDelete(l, i) {
   $('del').showModal();
 }
 function drawFavs() {
-  $('favs').replaceChildren(...kid.loves.map((l, i) => {
+  const mine = kid.loves.filter(l => !l.p || ACTS.has(l.p));
+  $('favs').replaceChildren(...mine.map((l, i) => {
     const b = document.createElement('button'), p = byId(l.p), c = p ? [p.color] : top(l.m).map(k => COL[k]);
     b.innerHTML = (p ? `<svg viewBox="0 0 124 116" style="--k:${p.color}" aria-hidden="true">${ART[p.id]}</svg> ` : '') + (i + 1);
     b.setAttribute('aria-label', `Voice ${i + 1}: ${mixText(l)}. Press Delete to remove`);
@@ -437,7 +430,7 @@ function drawFavs() {
     b.onclick = () => { if (!held) load(l.m, p || null, l.s, true); held = false; };
     return b;
   }));
-  if (kid.loves.length) $('favs').append(Object.assign(document.createElement('p'), { textContent: 'Tap to hear one. Hold for 2 seconds to delete it.' }));
+  if (mine.length) $('favs').append(Object.assign(document.createElement('p'), { textContent: 'Tap to hear one. Hold for 2 seconds to delete it.' }));
 }
 
 // ---------- grown-ups ----------
@@ -448,19 +441,19 @@ setInterval(() => {
   for (const k of on.length ? on : ['none']) kid.secs[k] = (kid.secs[k] || 0) + .25;
 }, 250);
 setInterval(save, 5000);
-const mixText = l => { const s = top(l.m).map(k => `${NAME[k]} ${l.m[k]}%`).join(' + '), p = byId(l.p); return p ? `${p.name} (${s})` : s; };
+const mixText = l => { const s = top(l.m).map(k => `${NAME[k]} ${l.m[k]}%`).join(' + '), p = byId(l.p); return p ? `${p.name}${s ? ` (${s})` : ''}` : l.p ? `older voice "${l.p}"` : s; };
 function drawStats() {
   $('who').value = kid.who;
-  const rows = [...PRESETS.map(p => [p.name, p.color, kid.pre[p.id] || 0]), ...FXS.map(([k, n, c]) => [n + ' slider', c, kid.secs[k] || 0])].filter(r => r[2]).sort((a, b) => b[2] - a[2]);
+  const rows = PRESETS.map(p => [p.name, p.color, kid.plays[p.id] || 0, kid.pre[p.id] || 0]).sort((a, b) => b[2] - a[2]);
   const max = Math.max(1, ...rows.map(r => r[2]));
-  $('bars').innerHTML = rows.map(([n, c, v]) => `<div class="bar" style="--c:${c === '#ffffff' ? '#999' : c};--w:${v / max * 100}"><span>${n}</span><i></i><span>${Math.round(v)} s</span></div>`).join('') || 'Nothing played yet.';
+  $('bars').innerHTML = rows.map(([n, c, v, s]) => `<div class="bar" style="--c:${c};--w:${v / max * 100}"><span>${n}</span><i></i><span>${v} &times;, ${Math.round(s)} s</span></div>`).join('');
   $('loves').textContent = kid.loves.length ? 'Loved: ' + kid.loves.map((m, i) => `${i + 1}. ${mixText(m)}`).join('   ') : 'No loved voices yet.';
 }
 $('adult').onclick = () => { stop(); $('dump').hidden = true; $('copy').textContent = 'Copy all results'; drawStats(); $('stats').showModal(); };
 $('who').oninput = e => { kid.who = e.target.value; save(); };
 $('next').onclick = () => { kid = fresh(); kids.push(kid); save(); clip = null; setMode('idle'); load({}); drawFavs(); drawMine(); say('Tap Record and talk!'); $('stats').close(); };
 $('copy').onclick = async () => {
-  const text = kids.map((k, i) => [`${k.who || 'Child ' + (i + 1)} (${k.at})`, `  Speaking pitch: ${k.hz ? k.hz + ' Hz' : 'not set'}`, ...PRESETS.map(p => `  ${p.name} preset: ${Math.round(k.pre[p.id] || 0)} s`), ...FXS.map(([f, n]) => `  ${n} slider: ${Math.round(k.secs[f] || 0)} s`), `  Normal voice: ${Math.round(k.secs.none || 0)} s`, ...k.loves.map(m => '  Loved: ' + mixText(m))].join('\n')).join('\n\n');
+  const text = kids.map((k, i) => [`${k.who || 'Child ' + (i + 1)} (${k.at})`, `  Speaking pitch: ${k.hz ? k.hz + ' Hz' : 'not set'}`, ...PRESETS.map(p => `  ${p.name}: tapped ${k.plays[p.id] || 0} times, played ${Math.round(k.pre[p.id] || 0)} s`), ...Object.keys(k.pre).filter(p => !ACTS.has(p)).map(p => `  older voice "${p}": ${Math.round(k.pre[p])} s`), ...FXS.map(([f, n]) => `  ${n} slider: ${Math.round(k.secs[f] || 0)} s`), `  Normal voice: ${Math.round(k.secs.none || 0)} s`, ...k.loves.map(m => '  Loved: ' + mixText(m))].join('\n')).join('\n\n');
   try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; } catch { $('dump').value = text; $('dump').hidden = false; $('dump').select(); }
 };
 
@@ -468,12 +461,16 @@ $('copy').onclick = async () => {
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let mouth = 0;
 function draw(t) {
   requestAnimationFrame(draw);
-  if (mode === 'idle') level = outLevel = 0;
+  if (mode === 'idle') { level = outLevel = prog = 0; noisy = false; }
   const pm = $('pre').querySelector('.m');
   const v = k => vals[k] / 100, tp = top(Object.fromEntries(FXS.map(([k]) => [k, vals[k]])))[0], c = vals[tp] ? COL[tp] : '#fff';
   mouth += (Math.min(1, (mode === 'rec' ? level : Math.max(level, outLevel)) * 1.6) - mouth) * .4;
   if (preset) {
-    if (pm) { const h = 5 + mouth * 16; pm.setAttribute('height', h); pm.setAttribute('y', pm.dataset.y - h / 2); pm.setAttribute('rx', Math.min(h / 2, 6)); }
+    if (pm) { const h = 5 + (noisy && preset.id === 'burp' ? 1 : mouth) * 18; pm.setAttribute('height', h); pm.setAttribute('y', pm.dataset.y - h / 2); pm.setAttribute('rx', Math.min(h / 2, 6)); }
+    const on = mode === 'play' && !still, id = preset.id, j = on && noisy && id !== 'pop' ? 3 : 0, a = on ? prog : 0;
+    const z = id === 'helium' ? 0.72 + 0.5 * a : id === 'pop' ? 1 + 0.07 * a : 1 + 0.12 * a;
+    $('pre').setAttribute('transform', `translate(${62 + (Math.random() - .5) * j} ${60 + (Math.random() - .5) * j}) rotate(${id === 'pop' && on ? Math.sin(t / 260) * 7 : (Math.random() - .5) * j * 2}) scale(${z}) translate(-62 -60)`);
+    const puff = $('pre').querySelector('.puff'); if (puff) puff.style.opacity = noisy && mode === 'play' ? 1 : 0;
     $('ghosts').innerHTML = ''; return;
   }
   const s = 1 - v('chipmunk') * .3 + v('monster') * .14, w = still ? 0 : Math.sin(t / 32 * .16 * Math.PI) * v('wobble');
