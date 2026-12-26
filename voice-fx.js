@@ -111,7 +111,11 @@ export class VoiceEngine {
     this.sr = sr;
     // From size onwards these are set by presets only. size: octaves, minus = bigger mouth and throat.
     // flat: 1 = one-note, minus = more sing-song. tremor: elderly wobble. rasp: gravel.
-    this.t = { volume: 0.6, special: 0, size: 0, flat: 0, boost: 0, nasal: 0, warm: 0, bright: 0, tremor: 0, rasp: 0 }; this.p = { ...this.t }; this.kind = '';
+    // speed: of the words. pause: how much longer the silences get. fall: drop at the end of a sentence.
+    // rise: climb through it. swoop: jump up on loud words. creak: croak as it ends. shout: gravel on
+    // loud words. airy: breathy. thin: less chest.
+    this.t = { volume: 0.6, special: 0, size: 0, flat: 0, boost: 0, nasal: 0, warm: 0, bright: 0, tremor: 0, rasp: 0,
+      speed: 1, pause: 1, fall: 0, rise: 0, swoop: 0, creak: 0, shout: 0, airy: 0, thin: 0 }; this.p = { ...this.t }; this.kind = '';
     for (const k of FX) this.t[k] = this.p[k] = 0;
     this.k = 1 - Math.exp(-1 / (0.02 * sr));
     this.pitch = new Pitch(sr);
@@ -121,10 +125,10 @@ export class VoiceEngine {
     this.cave = new Cave(sr);
     this.f = [new Biquad('hp', 500, 0.8, sr), new Biquad('hp', 500, 0.8, sr), new Biquad('lp', 2600, 0.9, sr), new Biquad('lp', 2600, 0.9, sr)];
     this.sea = [new Biquad('lp', 650, 0.9, sr), new Biquad('lp', 900, 0.7, sr)];
-    this.tone = [new Biquad('hp', 900, 0.9, sr), new Biquad('lp', 1500, 0.9, sr), new Biquad('lp', 260, 0.7, sr), new Biquad('hp', 1900, 0.7, sr)];
+    this.tone = [new Biquad('hp', 900, 0.9, sr), new Biquad('lp', 1500, 0.9, sr), new Biquad('lp', 260, 0.7, sr), new Biquad('hp', 1900, 0.7, sr), new Biquad('hp', 420, 0.7, sr)];
     this.ph = 0; this.vp = 0; this.env = 0; this.lim = 0;
   }
-  set(params) { for (const k in params) if (k in this.t) this.t[k] = Math.min(1, Math.max(k === 'size' || k === 'flat' ? -1 : 0, +params[k] || 0)); }
+  set(params) { for (const k in params) if (k in this.t) this.t[k] = Math.min(k === 'speed' || k === 'pause' ? 2 : 1, Math.max(k === 'size' || k === 'flat' ? -1 : k === 'speed' || k === 'pause' ? 0.5 : 0, +params[k] || 0)); }
   clear() {
     this.pitch.clear(); this.vib.clear(); this.comb.clear(); this.echo.clear(); this.cave.clear();
     for (const f of [...this.f, ...this.sea, ...this.tone]) f.clear();
@@ -142,7 +146,8 @@ export class VoiceEngine {
 
     // Tone of a person: honky nose, chesty warmth, crisp brightness
     if (shifted) {
-      const [h, l, w, b] = this.tone, nose = l.run(h.run(y)), chest = w.run(y), air = b.run(y);
+      const [h, l, w, b, c] = this.tone; y += (c.run(y) * 1.25 - y) * p.thin;
+      const nose = l.run(h.run(y)), chest = w.run(y), air = b.run(y);
       y = y * (1 - 0.35 * p.nasal) + nose * 2.2 * p.nasal + chest * 1.2 * p.warm + air * 2.5 * p.bright;
     }
 
@@ -228,20 +233,36 @@ export function analyse(x, sr) {
     }
     at.push(t); per.push(P); talk.push(f ? 1 : 0); t = Math.round(t + P);
   }
-  return { hz, at: Int32Array.from(at), per: Float32Array.from(per), talk: Uint8Array.from(talk) };
+  // How loud each pulse is (1 = a loud word), and how far through its sentence it falls (0 to 1).
+  // A sentence ends where the voice stops for a quarter of a second.
+  const sum = new Float64Array(x.length + 1); for (let i = 0; i < x.length; i++) sum[i + 1] = sum[i] + x[i] * x[i];
+  const w = Math.round(sr * 0.03), rms = at.map(m => { const a = Math.max(0, m - w), b = Math.min(x.length, m + w); return Math.sqrt((sum[b] - sum[a]) / (b - a)); });
+  const top = [...rms].sort((a, b) => a - b)[Math.floor(rms.length * 0.92)] || 1;
+  const loud = Float32Array.from(rms, v => Math.min(1, v / top)), pos = new Float32Array(at.length);
+  let from = -1, last = -1;
+  const close = () => { if (from >= 0) for (let i = from; i <= last; i++) pos[i] = (at[i] - at[from]) / Math.max(1, at[last] - at[from]); };
+  for (let i = 0; i < at.length; i++) if (loud[i] > 0.08) {
+    if (last >= 0 && at[i] - at[last] > sr * 0.25) { close(); from = i; }
+    if (from < 0) from = i;
+    last = i;
+  }
+  close();
+  return { hz, at: Int32Array.from(at), per: Float32Array.from(per), talk: Uint8Array.from(talk), loud, pos };
 }
 
 // Plays the recording by re-spacing its vocal pulses. Spacing sets the pitch; stretching each
 // pulse sets how big the speaker sounds. That keeps the two separate.
 class Speaker {
-  constructor(sr) { this.sr = sr; this.g = []; this.load(new Float32Array(0), { hz: 0, at: [], per: [], talk: [] }); }
+  constructor(sr) { this.sr = sr; this.g = []; this.load(new Float32Array(0), { hz: 0, at: [], per: [], talk: [], loud: [], pos: [] }); }
   load(x, m) { this.x = x; this.m = m; this.reset(); }
-  reset() { this.g.length = 0; this.i = 0; this.wait = 0; this.odd = 0; this.dry = 1; this.shake = 0; }
+  reset() { this.g.length = 0; this.i = 0; this.wait = 0; this.odd = 0; this.dry = 1; this.shake = 0; this.bend = 0; }
+  // How fast to move through the recording right now
+  pace(p) { const quiet = this.m.loud[this.i] < 0.05; return quiet ? p.speed / p.pause : p.speed; }
   read(t) { const i = Math.floor(t), f = t - i, x = this.x; return i < 0 || i + 1 >= x.length ? 0 : x[i] * (1 - f) + x[i + 1] * f; }
   run(t, p, kind) {
     const { m, sr, g } = this, growl = Math.max(p.rasp, kind === 'growl' ? Math.min(1, p.special * 1.6) : 0), hush = kind === 'whisper' ? Math.min(1, p.special * 1.4) : 0;
     const po = 2 * (p.chipmunk - p.monster), fo = Math.max(-1.2, Math.min(1.2, 0.8 * p.chipmunk - 0.9 * p.monster + p.size));
-    const plain = Math.abs(po) < 0.003 && Math.abs(fo) < 0.003 && Math.abs(p.flat) < 0.003 && growl + hush + p.tremor < 0.003;
+    const plain = Math.abs(po) < 0.003 && Math.abs(fo) < 0.003 && Math.abs(p.flat) < 0.003 && growl + hush + p.tremor + p.fall + p.rise + p.swoop + p.creak + p.shout < 0.003 && Math.abs(p.speed - 1) < 0.003;
     // Uneven 5 to 6 Hz shake in pitch and strength, like an older voice
     this.shake = (this.shake + TAU * (5.4 + Math.sin(t / sr * 1.7)) / sr) % TAU;
     const old = Math.sin(this.shake) * p.tremor;
@@ -250,13 +271,19 @@ class Speaker {
       while (this.i + 1 < m.at.length && Math.abs(m.at[this.i + 1] - t) <= Math.abs(m.at[this.i] - t)) this.i++;
       while (this.i > 0 && m.at[this.i] - t > m.per[this.i]) this.i--;
       const P = m.per[this.i], f = Math.pow(2, fo); let hop = P, v = 1;
+      const ends = Math.max(0, m.pos[this.i] - 0.6) / 0.4, big = Math.max(0, m.loud[this.i] - 0.45) / 0.55;
+      const rough = Math.min(1, growl + p.creak * ends * ends), hoarse = p.shout * big; // hoarse is uneven, but never an octave down
+      // Ease towards the new tune so it slides like a voice instead of stepping
+      const tune = p.rise * (m.pos[this.i] - 0.5) - p.fall * ends * ends * (3 - 2 * ends) + p.swoop * (big - 0.6);
+      this.bend += (tune - this.bend) * Math.min(1, P / sr / 0.04);
       if (m.talk[this.i]) {
-        const own = sr / P, hz = Math.max(45, Math.min(900, Math.pow(own, 1 - p.flat) * Math.pow(m.hz || own, p.flat) * Math.pow(2, po + old * 0.09)));
-        hop = sr / hz * (1 + (Math.random() - 0.5) * (growl * 0.22 + hush * 0.8));
+        const own = sr / P, hz = Math.max(45, Math.min(900, Math.pow(own, 1 - p.flat) * Math.pow(m.hz || own, p.flat) * Math.pow(2, po + old * 0.09 + this.bend)));
+        hop = sr / hz * (1 + (Math.random() - 0.5) * (rough * 0.22 + hoarse * 0.2 + hush * 0.8));
         v *= 1 + old * 0.25;
-        if (growl && (this.odd ^= 1)) v = 1 - 0.75 * growl;
+        v *= 1 + (Math.random() - 0.5) * hoarse * 0.8;
+        if (rough && (this.odd ^= 1)) v *= 1 - 0.75 * rough;
         if (Math.random() < hush * 0.5) v = -v;
-      }
+      } else if (p.speed < 0.97 && Math.random() < 0.5) v = -v; // stops a stretched "sss" from buzzing
       v *= Math.max(0.5, Math.min(1.6, Math.sqrt(hop * f / P)));
       g.push({ c: m.at[this.i], k: -P / f, h: P / f, f, v });
       this.wait += hop; if (this.wait < 1) this.wait = 1;
@@ -275,7 +302,7 @@ class Speaker {
 export class Player {
   constructor(sr, engine) {
     this.sr = sr; this.e = engine; this.s = new Speaker(sr); this.t = 0;
-    this.bub = []; this.lp = this.bp = 0; this.ph = 0; this.env = 0; this.busy = 0; this.clock = 0;
+    this.bub = []; this.lp = this.bp = 0; this.ph = 0; this.env = 0; this.busy = 0; this.clock = 0; this.air = 0;
   }
   load(clip, marks) { this.s.load(clip, marks); this.start(); }
   start() {
@@ -288,12 +315,13 @@ export class Player {
     const e = this.e, sr = this.sr, n = this.s.x.length;
     e.glide();
     if (this.t >= n + this.gap()) this.loop();
-    const x = this.s.run(this.t, e.p, e.kind);
+    let x = this.s.run(this.t, e.p, e.kind);
     this.env += (Math.abs(x) - this.env) * (Math.abs(x) > this.env ? 0.02 : 0.0008);
     const said = Math.min(1, this.env * 8); // how much talking there is right now, let go slowly
     this.busy += (said - this.busy) / (sr * (said > this.busy ? 0.03 : 0.15));
     const y = this.extra(this.t / sr, (this.t - n) / sr, this.clock / sr, e.kind, e.p.special);
-    this.t++; this.clock++;
+    this.t += this.t >= 0 && this.t < n ? this.s.pace(e.p) : 1; this.clock++;
+    if (e.p.airy > 0.003) { const h = Math.random() * 2 - 1; this.air += (h - this.air) * 0.25; x = x * (1 - 0.25 * e.p.airy) + (h - this.air) * this.env * 0.55 * e.p.airy; }
     return e.run(x, y, true);
   }
   // t = seconds from the start of the words, u = seconds since they ended, c = seconds since Play.

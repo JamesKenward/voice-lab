@@ -17,16 +17,17 @@ export const PRESETS = [
   // People. The child does the accent; line gives them something to act out.
   { id: 'butler', name: 'Posh Butler', color: '#8fd3ff', boost: 0.35, hz: 115, size: 0.97, flat: -0.35, nasal: 0.45, warm: 0.2, lines: ['Dinner is served. I do hope you like sprouts.', 'Sir, there appears to be a hippo in the bath.', 'I shall fetch your slippers at once, Your Grace.'] },
   { id: 'lady', name: 'Posh Lady', color: '#f3a6ff', boost: 0.4, hz: 235, size: 1.1, flat: -0.35, nasal: 0.35, bright: 0.3, lines: ['Darling, who put jam on my tiara?', 'One simply does not eat soup with a fork!', 'Somebody fetch my smallest, fluffiest dog.'] },
-  { id: 'trailer', name: 'Movie Trailer', color: '#ff5a4d', hz: 76, size: 0.85, flat: 0.35, warm: 0.9, rasp: 0.22, cave: 12, lines: ['In a world with no biscuits... one kid stood up.', 'This summer... bedtime... is cancelled.', 'They told him to tidy his room. He said... NO.'] },
+  { id: 'trailer', name: 'Movie Trailer', color: '#ff5a4d', hz: 76, size: 0.85, flat: 0.35, warm: 0.9, rasp: 0.12, speed: 0.8, pause: 1.5, fall: 0.45, creak: 0.6, cave: 12, lines: ['In a world with no biscuits... one kid stood up.', 'This summer... bedtime... is cancelled.', 'They told him to tidy his room. He said... NO.'] },
   { id: 'wizard', name: 'Old Wizard', color: '#a56bff', boost: 0.4, hz: 108, size: 0.95, flat: -0.3, tremor: 0.45, rasp: 0.25, cave: 25, lines: ['Who dares to wake me from my nap?', 'Beware! That potion turns you into a turnip.', 'I had a spell for this. Now, where are my glasses?'] },
-  { id: 'granny', name: 'Granny', color: '#ffb3d1', boost: 0.35, hz: 215, size: 1.12, flat: -0.25, tremor: 0.75, nasal: 0.25, rasp: 0.1, lines: ['Ooh, have you grown? Have another cake, dear.', 'Turn that music down! Actually, turn it up.', 'In my day, we had one toy, and it was a stick.'] },
+  { id: 'granny', name: 'Granny', color: '#ffb3d1', boost: 0.75, hz: 215, size: 1.12, flat: -0.25, tremor: 0.6, nasal: 0.25, speed: 0.88, pause: 1.2, fall: 0.12, airy: 0.5, thin: 0.5, creak: 0.3, lines: ['Ooh, have you grown? Have another cake, dear.', 'Turn that music down! Actually, turn it up.', 'In my day, we had one toy, and it was a stick.'] },
   { id: 'pirate', name: 'Pirate', color: '#ff8a1f', boost: 0.4, hz: 96, size: 0.9, flat: -0.35, rasp: 0.5, warm: 0.3, lines: ['Arrr! Who has eaten all me fish fingers?', 'Walk the plank, ye smelly sock!', 'There be treasure under the sofa, I tell ye!'] },
-  { id: 'commentator', name: 'Sports Fan', color: '#2fd67b', boost: 0.5, hz: 175, size: 1.02, flat: -0.6, bright: 0.45, radio: 14, lines: ['She shoots... she scores! The crowd goes bananas!', 'And here comes Dad, last again, in his slippers!', 'Unbelievable! He has dropped his ice cream!'] },
+  { id: 'commentator', name: 'Sports Fan', color: '#2fd67b', boost: 0.75, hz: 175, size: 1.02, flat: -0.3, bright: 0.45, speed: 1.22, pause: 0.6, rise: 0.4, swoop: 0.3, shout: 0.5, radio: 14, lines: ['She shoots... she scores! The crowd goes bananas!', 'And here comes Dad, last again, in his slippers!', 'Unbelievable! He has dropped his ice cream!'] },
   { id: 'geezer', name: 'Geezer', color: '#ffd21e', boost: 0.4, hz: 110, size: 1, flat: -0.15, nasal: 0.75, rasp: 0.15, lines: ['Oi oi! Who wants a cup of tea, then?', 'Lovely jumpers, two for a pound!', 'You are only supposed to eat ONE biscuit!'] },
 ];
 
 // The engine settings a preset uses that have no slider
-export const hidden = p => Object.fromEntries(['flat', 'boost', 'nasal', 'warm', 'bright', 'tremor', 'rasp'].map(k => [k, p?.[k] || 0]));
+const PLAIN = { flat: 0, boost: 0, nasal: 0, warm: 0, bright: 0, tremor: 0, rasp: 0, speed: 1, pause: 1, fall: 0, rise: 0, swoop: 0, creak: 0, shout: 0, airy: 0, thin: 0 };
+export const hidden = p => Object.fromEntries(Object.entries(PLAIN).map(([k, v]) => [k, p?.[k] ?? v]));
 
 // Typical mouth-and-throat size for a speaking pitch: man 120 Hz = 1, woman 210 = 1.17, child 270 = 1.25
 const ownSize = hz => Math.max(0.95, Math.min(1.32, 1 + 0.214 * Math.log2(hz / 120)));
