@@ -263,43 +263,53 @@ class Speaker {
 export class Player {
   constructor(sr, engine) {
     this.sr = sr; this.e = engine; this.s = new Speaker(sr); this.t = 0;
-    this.bub = []; this.lp = this.bp = 0; this.ph = 0; this.env = 0;
+    this.bub = []; this.lp = this.bp = 0; this.ph = 0; this.env = 0; this.busy = 0; this.clock = 0;
   }
   load(clip, marks) { this.s.load(clip, marks); this.start(); }
-  start() { this.t = this.e.kind === 'beeps' ? -0.4 * this.sr : 0; this.s.reset(); this.bub.length = 0; this.env = 0; this.lp = this.bp = 0; }
-  gap() { return ({ breath: 3.4, beeps: 1.3, stomps: 2.4 }[this.e.kind] || 0.9) * this.sr; }
+  start() {
+    this.loop(); this.clock = 0; this.busy = 0; this.bub.length = 0; this.env = 0; this.lp = this.bp = 0;
+    if (this.e.kind === 'breath') this.t = -1.2 * this.sr; // one breath in before the first word
+  }
+  loop() { this.t = this.e.kind === 'beeps' ? -0.4 * this.sr : 0; this.s.reset(); }
+  gap() { return ({ breath: 2.2, beeps: 1.3, stomps: 2.2 }[this.e.kind] || 0.9) * this.sr; }
   next() {
     const e = this.e, sr = this.sr, n = this.s.x.length;
     e.glide();
-    if (this.t >= n + this.gap()) this.start();
+    if (this.t >= n + this.gap()) this.loop();
     const x = this.s.run(this.t, e.p, e.kind);
     this.env += (Math.abs(x) - this.env) * (Math.abs(x) > this.env ? 0.02 : 0.0008);
-    const y = this.extra(this.t / sr, (this.t - n) / sr, e.kind, e.p.special);
-    this.t++;
+    const said = Math.min(1, this.env * 8); // how much talking there is right now, let go slowly
+    this.busy += (said - this.busy) / (sr * (said > this.busy ? 0.03 : 0.15));
+    const y = this.extra(this.t / sr, (this.t - n) / sr, this.clock / sr, e.kind, e.p.special);
+    this.t++; this.clock++;
     return e.run(x, y, true);
   }
-  // t = seconds from the start of the words, u = seconds since they ended
-  extra(t, u, kind, a) {
+  // t = seconds from the start of the words, u = seconds since they ended, c = seconds since Play.
+  // These run all the way through: softer under the words, full strength in every pause.
+  extra(t, u, c, kind, a) {
     if (!a || !kind) return 0;
-    const sr = this.sr, noise = Math.random() * 2 - 1;
+    const sr = this.sr, under = 1 - 0.5 * this.busy, noise = Math.random() * 2 - 1;
     const hiss = (f, q) => { const k = 2 * Math.sin(Math.PI * f / sr); this.lp += k * this.bp; const h = noise - this.lp - q * this.bp; this.bp += k * h; return this.bp; };
     const hump = (v, len) => v > 0 && v < len ? Math.sin(Math.PI * v / len) ** 0.7 : 0;
     if (kind === 'breath') {
-      const i = hump(u - 0.25, 1.1), o = hump(u - 1.6, 1.4), s = hiss(o ? 420 : 900 + 500 * Math.max(0, u - 0.25), 0.25);
-      return s * (i * 0.32 + o * 0.6) * a;
+      const v = c % 2.9, i = hump(v, 1.1), o = hump(v - 1.3, 1.4), s = hiss(v > 1.2 ? 420 : 900 + 500 * v, 0.25);
+      return s * (i * 0.32 + o * 0.6) * a * under;
     }
     if (kind === 'growl') return hiss(300, 0.5) * this.env * 0.9 * a;
     if (kind === 'whisper') return hiss(1800, 0.8) * this.env * 0.35 * a;
     if (kind === 'beeps') {
-      const on = (t > -0.35 && t < -0.1) ? 2525 : (u > 0.12 && u < 0.37) ? 2475 : 0;
-      if (!on) return 0;
+      // Loud beep either side of the words, small blips and radio static all the way through
+      const v = c % 1.6 - 1.2, blip = v > 0 && v < 0.09, first = t > -0.35 && t < -0.1, last = u > 0.12 && u < 0.37;
+      const on = first ? 2525 : last ? 2475 : blip ? 1900 : 0, fuzz = hiss(2200, 1) * 0.13 * a * under;
+      if (!on) return fuzz;
       this.ph = (this.ph + TAU * on / sr) % TAU;
-      return Math.sin(this.ph) * 0.14 * a * Math.min(1, Math.min(...(t < 0 ? [t + 0.35, -0.1 - t] : [u - 0.12, 0.37 - u])) * 200);
+      const edge = first ? Math.min(t + 0.35, -0.1 - t) : last ? Math.min(u - 0.12, 0.37 - u) : Math.min(v, 0.09 - v);
+      return fuzz + Math.sin(this.ph) * (first || last ? 0.16 : 0.15 * under) * a * Math.min(1, edge * 200);
     }
     if (kind === 'stomps') {
-      let y = 0;
-      for (const at of [0.3, 1.0, 1.7]) { const v = u - at; if (v > 0 && v < 0.5) y += Math.sin(TAU * (90 * v + 6 * (1 - Math.exp(-v * 25)))) * Math.exp(-v * 9) * Math.min(1, v * 400) + noise * 0.3 * Math.exp(-v * 50); }
-      return Math.tanh(y * 3) * 0.4 * a; // the crunch is what a small phone speaker can play
+      let y = 0; const v = c % 0.75; // one heavy footstep every three quarters of a second
+      if (v < 0.5) y = Math.sin(TAU * (90 * v + 6 * (1 - Math.exp(-v * 25)))) * Math.exp(-v * 9) * Math.min(1, v * 400) + noise * 0.3 * Math.exp(-v * 50);
+      return Math.tanh(y * 3) * 0.4 * a * (1 - 0.3 * this.busy); // the crunch is what a small phone speaker can play
     }
     if (kind === 'bubbles') {
       if (Math.random() < 7 / sr) this.bub.push({ v: 0, f: 250 + Math.random() * 500, l: 0.05 + Math.random() * 0.09, g: 0.05 + Math.random() * 0.12, ph: 0 });
