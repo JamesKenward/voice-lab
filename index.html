@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Holler voice lab</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--pink:#ff2e88}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:#000;color:#fff;font:500 17px/1.4 Oswald,"Arial Narrow",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+main{max-width:560px;margin:auto;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+h1,h2{font-weight:700;line-height:1.1;margin:0}
+button{font:700 20px/1.1 Oswald,"Arial Narrow",sans-serif;color:#000;background:#fff;border:0;border-radius:16px;min-height:48px;padding:8px 16px;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.3}
+:focus-visible{outline:4px solid #fff;outline-offset:2px}
+#stage{display:grid;grid-template-columns:124px 1fr;gap:12px;align-items:center;margin-bottom:8px}
+#face{width:124px;height:116px;overflow:visible}
+#say{font-size:24px;line-height:1.15;font-weight:700}
+#modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+#modes button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:88px;font-size:24px;background:#2b2b2b;color:#fff}
+#modes svg{width:28px;height:28px}
+#modes button.on{background:var(--pink);color:#000}
+#modes .on svg{display:none}
+#modes .on::before{content:"";width:24px;height:24px;margin:2px;border-radius:5px;background:#000}
+.fx{--v:0;position:relative;height:54px;margin-bottom:6px;border-radius:16px;overflow:hidden;touch-action:pan-y;cursor:pointer;background:color-mix(in srgb,var(--c) 26%,#000)}
+.fx:focus-within{outline:4px solid #fff;outline-offset:1px}
+.fx input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.fx div{position:absolute;inset:0;display:flex;align-items:center;gap:12px;padding:0 16px;font-size:23px;font-weight:700;color:var(--c);pointer-events:none}
+.fx .fill{background:var(--c);color:#000;clip-path:inset(0 calc(100% - var(--v)*1%) 0 0)}
+.fx svg{width:30px;height:30px;flex:none}
+.fx output{margin-left:auto;font-variant-numeric:tabular-nums}
+.fx::after{content:"";position:absolute;top:8px;bottom:8px;width:8px;border-radius:4px;background:#fff;left:clamp(4px,calc(var(--v)*1% - 12px),100%);pointer-events:none}
+#fx-volume::after{background:#8a8a8a}
+#row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+#love{background:var(--pink)}
+#favs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#favs button{min-width:56px;height:52px;padding:0 14px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.opts button{background:#2b2b2b;color:#fff;font-size:16px;min-height:44px}
+dialog{border:0;border-radius:20px;background:#fff;color:#000;width:min(480px,calc(100% - 24px));max-height:88dvh;overflow:auto;padding:22px}
+dialog::backdrop{background:#000c}
+dialog h2{font-size:28px;margin-bottom:10px}
+dialog ol{padding-left:24px;margin:12px 0 18px}dialog li{margin-bottom:8px;font-size:18px}
+dialog p{margin:0 0 12px}
+dialog button{background:var(--pink)}
+dialog .plain{background:#e8e8e8}
+dialog input,dialog textarea{width:100%;font:500 17px Oswald,sans-serif;color:#000;background:#fff;border:2px solid #000;border-radius:12px;padding:10px;-webkit-user-select:text;user-select:text}
+.bar{display:grid;grid-template-columns:92px 1fr 90px;gap:8px;align-items:center;margin-bottom:6px;font-size:16px}
+.bar i{display:block;height:18px;border-radius:5px;background:var(--c);width:calc(var(--w)*1%);min-width:2px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1 hidden>Holler voice lab</h1>
+  <section id="stage">
+    <svg id="face" viewBox="0 0 124 116" aria-hidden="true">
+      <g id="ghosts" fill="none" stroke-width="4"></g>
+      <g id="head">
+        <g id="horns"><path d="M30 34 18 6 48 22zM94 34 106 6 76 22z"/></g>
+        <g id="ant" stroke-width="5" stroke-linecap="round"><path d="M62 20V6"/><circle cx="62" cy="5" r="5"/></g>
+        <rect id="skin" x="20" y="18" width="84" height="84" rx="42"/>
+        <circle cx="46" cy="50" r="7"/><circle cx="78" cy="50" r="7"/>
+        <rect id="mouth" x="40" y="68" width="44" height="6" rx="3"/>
+        <path id="teeth" fill="#fff" d="M53 68h8v12h-8zM63 68h8v12h-8z"/>
+        <g id="phones" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"><path d="M18 58a44 44 0 0 1 88 0"/><path d="M17 52v20M107 52v20" stroke-width="13"/><path d="M107 74q0 22-30 22" stroke-width="4"/></g>
+      </g>
+    </svg>
+    <div id="say" role="status">Tap Record and talk!</div>
+  </section>
+  <section id="modes">
+    <button id="rec"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ff3b30" stroke="#fff" stroke-width="2"/></svg><span>Record</span></button>
+    <button id="play" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3v18l15-9z"/></svg><span>Play</span></button>
+  </section>
+  <section id="sliders"></section>
+  <section id="row">
+    <button id="mix">Surprise!</button><button id="love">I love it!</button><button id="reset">Clear</button>
+  </section>
+  <section id="favs" aria-label="Voices you love"></section>
+  <section class="opts">
+    <button id="adult">Grown-ups</button>
+  </section>
+</main>
+
+<dialog id="help">
+  <h2 id="helpT"></h2><p id="helpP"></p><ol id="helpL"></ol>
+  <button id="retry">Try again</button> <button class="plain" data-close>Close</button>
+</dialog>
+
+<dialog id="stats">
+  <h2>What they liked</h2>
+  <p>Seconds each effect was switched on while sound was playing. Voices are never uploaded or saved; these numbers stay on this phone.</p>
+  <label for="who">Tester (a nickname or age is enough)</label>
+  <input id="who" maxlength="30" autocomplete="off">
+  <div id="bars" style="margin-top:14px"></div>
+  <p id="loves"></p>
+  <textarea id="dump" rows="6" readonly hidden></textarea>
+  <div class="btns"><button id="copy">Copy all results</button><button id="next">New child</button><button class="plain" data-close>Close</button></div>
+</dialog>
+
+<script type="module">
+const $ = i => document.getElementById(i);
+const S = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const LIST = [
+  ['chipmunk', 'Chipmunk', '#ff2e88', '<path d="M4 20 20 4M9 4h11v11"/>'],
+  ['monster', 'Monster', '#a56bff', '<path d="M4 4l16 16M20 9v11H9"/>'],
+  ['robot', 'Robot', '#2fd67b', '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V3M9 13v1M15 13v1"/>'],
+  ['wobble', 'Wobble', '#ffd21e', '<path d="M2 12q2.5-9 5 0t5 0 5 0 5 0"/>'],
+  ['echo', 'Echo', '#27a9ff', '<path d="M4 9v6M9 6q5 6 0 12M14 4q7 8 0 16M19 2q8 10 0 20"/>'],
+  ['cave', 'Cave', '#ff8a1f', '<path d="M2 21V13a10 10 0 0 1 20 0v8zM9 21v-5a3 3 0 0 1 6 0v5"/>'],
+  ['radio', 'Walkie', '#ff5a4d', '<rect x="6" y="8" width="12" height="14" rx="2"/><path d="M9 8V2M10 13h4M10 17h4"/>'],
+  ['volume', 'Volume', '#ffffff', '<path d="M3 9v6h4l6 5V4L7 9zM17 9q3 3 0 6M20 6q5 6 0 12"/>'],
+];
+const FXS = LIST.slice(0, 7), COL = Object.fromEntries(LIST.map(l => [l[0], l[2]])), NAME = Object.fromEntries(LIST.map(l => [l[0], l[1]]));
+const vals = Object.fromEntries(LIST.map(l => [l[0], l[0] === 'volume' ? 60 : 0]));
+
+// ---------- saved numbers (this phone only) ----------
+const KEY = 'holler-voice-lab-1';
+const fresh = () => ({ who: '', at: new Date().toLocaleString(), secs: {}, loves: [] });
+let kids;
+try { kids = JSON.parse(localStorage.getItem(KEY)); } catch {}
+if (!Array.isArray(kids) || !kids.length) kids = [fresh()];
+let kid = kids[kids.length - 1];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kids)); } catch {} };
+
+// ---------- sliders ----------
+$('sliders').innerHTML = LIST.map(([k, n, c, d]) => {
+  const inner = `${S(d)}<span>${n}</span><output></output>`;
+  return `<div class="fx" id="fx-${k}" style="--c:${c}"><input type="range" id="${k}" min="0" max="100" aria-label="${n}"><div aria-hidden="true">${inner}</div><div class="fill" aria-hidden="true">${inner}</div></div>`;
+}).join('');
+function setVal(k, v, quiet) {
+  v = Math.round(Math.min(100, Math.max(0, v)));
+  vals[k] = v;
+  const box = $('fx-' + k);
+  $(k).value = v; box.style.setProperty('--v', v);
+  box.querySelectorAll('output').forEach(o => o.textContent = v + '%');
+  // Up and down cancel out, so moving one puts the other back to zero.
+  const other = { chipmunk: 'monster', monster: 'chipmunk' }[k];
+  if (v && other && vals[other]) setVal(other, 0, true);
+  if (!quiet) push();
+}
+const push = () => node?.port.postMessage({ params: Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, v / 100])) });
+for (const [k] of LIST) {
+  const box = $('fx-' + k); let start = null, drag = false;
+  const at = e => { const r = box.getBoundingClientRect(), p = (e.clientX - r.left - 12) / (r.width - 24); setVal(k, p * 100); };
+  box.addEventListener('pointerdown', e => { start = e.clientX; drag = e.pointerType === 'mouse'; box.setPointerCapture(e.pointerId); if (drag) at(e); });
+  box.addEventListener('pointermove', e => { if (start === null) return; if (Math.abs(e.clientX - start) > 6) drag = true; if (drag) at(e); });
+  box.addEventListener('pointerup', e => { if (start !== null) at(e); start = null; });
+  box.addEventListener('pointercancel', () => { start = null; });
+  $(k).addEventListener('input', e => setVal(k, +e.target.value));
+}
+function load(m) { for (const [k] of FXS) setVal(k, m[k] || 0, true); push(); }
+
+// ---------- sound ----------
+let ctx, node, stream, src, mode = 'idle', busy = false, chunks = [], clip = null, recStart = 0, level = 0, outLevel = 0;
+const say = t => { if ($('say').textContent !== t) $('say').textContent = t; };
+const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} };
+
+async function engine() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    ctx.onstatechange = () => { if (ctx.state === 'interrupted') stop(); };
+  }
+  ctx.resume(); // must start inside the tap
+  if (!node) {
+    await ctx.audioWorklet.addModule('voice-fx.js');
+    node = new AudioWorkletNode(ctx, 'voice-fx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
+    node.connect(ctx.destination);
+    node.port.onmessage = onMsg;
+    push();
+  }
+}
+async function openMic() {
+  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no mic api'), { name: window.isSecureContext ? 'NoMicApi' : 'Insecure' });
+  session('play-and-record');
+  // Nothing plays while recording, so take the plain, uncleaned voice.
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  stream.getAudioTracks()[0].onended = () => stop();
+  src = ctx.createMediaStreamSource(stream); src.connect(node);
+  await ctx.resume();
+}
+function closeMic() {
+  src?.disconnect(); src = null;
+  stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null;
+}
+function setMode(m) {
+  mode = m; node?.port.postMessage({ mode: m });
+  for (const [id, name, act] of [['rec', 'Record', 'rec'], ['play', 'Play', 'play']]) {
+    $(id).classList.toggle('on', m === act);
+    $(id).querySelector('span').textContent = m === act ? 'Stop' : name;
+  }
+  $('play').disabled = !clip && m !== 'play';
+}
+function stop() {
+  if (mode === 'idle') return;
+  const was = mode; setMode('idle');
+  closeMic();
+  say(was === 'rec' ? 'Got it!' : clip ? 'Tap Play to hear it again' : 'Tap Record and talk!');
+}
+function onMsg({ data: m }) {
+  if (m.rec) {
+    chunks.push(m.rec);
+    if (m.end) finishRec();
+    return;
+  }
+  level = m.level; outLevel = m.out;
+  if (mode === 'rec') {
+    const left = Math.ceil(30 - (performance.now() - recStart) / 1000);
+    say(`Say something! ${left}`);
+    if (left <= 0) stop();
+  }
+}
+function finishRec() {
+  const n = chunks.reduce((a, c) => a + c.length, 0), skip = Math.min(n, Math.round(ctx.sampleRate * 0.12)), all = new Float32Array(n);
+  let o = 0, peak = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  chunks = [];
+  const cut = all.slice(skip);
+  for (const v of cut) peak = Math.max(peak, Math.abs(v));
+  if (cut.length < ctx.sampleRate * 0.3) return say('Too short! Try again');
+  if (peak < 0.004) return say("I couldn't hear you. Try again, a bit louder");
+  const g = Math.min(12, 0.8 / peak); for (let i = 0; i < cut.length; i++) cut[i] *= g;
+  clip = cut; node.port.postMessage({ clip });
+  startPlay();
+}
+async function startPlay() {
+  await engine(); session('playback');
+  setMode('play'); say('Now slide the colours!');
+}
+async function go(m) {
+  if (busy) return;
+  if (mode === m) return stop();
+  if (mode === 'rec') return stop();
+  busy = true;
+  try {
+    if (mode !== 'idle') { setMode('idle'); closeMic(); }
+    if (m === 'play') await startPlay();
+    else {
+      say('Tap Allow so I can hear you');
+      await engine();
+      await openMic();
+      chunks = []; recStart = performance.now(); setMode(m);
+      say('Say something!');
+    }
+  } catch (e) { closeMic(); setMode('idle'); say('I need your microphone'); showHelp(e.name); }
+  busy = false;
+}
+for (const m of ['rec', 'play']) $(m).onclick = () => go(m);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+
+// ---------- microphone help ----------
+// A web page is not allowed to open the phone's Settings app, so show the exact taps instead.
+function device() {
+  const u = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1);
+  if (/FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|Line\/|; wv\)/.test(u)) return 'inapp';
+  if (ios) return /CriOS/.test(u) ? 'ios-chrome' : /FxiOS|EdgiOS/.test(u) ? 'ios-other' : 'ios-safari';
+  if (/Android/.test(u)) return /SamsungBrowser/.test(u) ? 'samsung' : 'android';
+  return 'desktop';
+}
+const STEPS = {
+  'ios-safari': ['Tap the page menu button in the address bar, next to the web address', 'Tap the three dots if you see them, then Website Settings', 'Set Microphone to Allow, then come back and tap Try again', 'Still stuck? Open the Settings app, then Apps, Safari, Microphone, and choose Allow'],
+  'ios-chrome': ['Open the Settings app on the phone', 'Tap Apps, then Chrome', 'Switch Microphone on', 'Come back here and tap Try again'],
+  'ios-other': ['Open the Settings app on the phone', 'Tap Apps, then the browser you are using', 'Switch Microphone on', 'Come back here and tap Try again'],
+  android: ['Tap the small icon to the left of the web address', 'Tap Permissions, then switch Microphone on', 'Come back and tap Try again', 'Still stuck? Open the Settings app, then Apps, Chrome, Permissions, Microphone, and choose Allow'],
+  samsung: ['Tap the padlock next to the web address', 'Tap Permissions, then allow Microphone', 'Come back and tap Try again', 'Still stuck? Open the Settings app, then Apps, Samsung Internet, Permissions, Microphone'],
+  inapp: ['Tap the menu in the corner of this screen', 'Choose Open in Safari or Open in browser', 'Tap Record again there'],
+  desktop: ['Click the icon to the left of the web address', 'Set Microphone to Allow', 'Click Try again'],
+};
+function showHelp(err) {
+  const d = device();
+  let t = 'Turn on the microphone', p = 'Ask a grown-up to help. The voice stays on this phone.', l = STEPS[d];
+  if (err === 'Insecure') { t = 'This link needs https'; p = 'Phones only share the microphone with secure links. Open the address that starts with https://.'; l = []; }
+  else if (err === 'NotFoundError') { t = 'No microphone found'; p = 'Plug one in or try another phone.'; l = []; }
+  else if (err === 'NotReadableError') { t = 'The microphone is busy'; p = 'Another app is using it. End any call or recording, then try again.'; l = []; }
+  else if (err !== 'NotAllowedError' && err !== 'NoMicApi') { t = "That didn't work"; p = `Close this page, open it again and retry. (${err})`; l = []; }
+  $('helpT').textContent = t; $('helpP').textContent = p;
+  $('helpL').replaceChildren(...l.map(s => Object.assign(document.createElement('li'), { textContent: s })));
+  if (!$('help').open) $('help').showModal();
+}
+$('retry').onclick = () => { $('help').close(); go('rec'); };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+// ---------- fun buttons ----------
+$('mix').onclick = () => {
+  const m = {}, n = 1 + Math.floor(Math.random() * 3), pool = FXS.map(f => f[0]).sort(() => Math.random() - .5);
+  for (const k of pool) { if (Object.keys(m).length >= n) break; if ((k === 'monster' && m.chipmunk) || (k === 'chipmunk' && m.monster)) continue; m[k] = 35 + Math.floor(Math.random() * 14) * 5; }
+  load(m);
+};
+$('reset').onclick = () => load({});
+$('love').onclick = () => {
+  const m = Object.fromEntries(FXS.filter(([k]) => vals[k]).map(([k]) => [k, vals[k]]));
+  if (!Object.keys(m).length) return say('Slide some colours first!');
+  if (!kid.loves.some(l => JSON.stringify(l) === JSON.stringify(m))) kid.loves.push(m);
+  save(); drawFavs(); say('Saved! Tap its button to get it back');
+};
+const top = m => Object.keys(m).sort((a, b) => m[b] - m[a]);
+function drawFavs() {
+  $('favs').replaceChildren(...kid.loves.map((m, i) => {
+    const b = document.createElement('button'), c = top(m).map(k => COL[k]);
+    b.textContent = i + 1; b.setAttribute('aria-label', 'Voice ' + (i + 1) + ': ' + top(m).map(k => NAME[k]).join(', '));
+    b.style.background = c.length > 1 ? `linear-gradient(90deg,${c.map((x, j) => `${x} ${j / c.length * 100}% ${(j + 1) / c.length * 100}%`)})` : c[0];
+    b.onclick = () => load(m); return b;
+  }));
+}
+
+// ---------- grown-ups ----------
+setInterval(() => {
+  if (mode !== 'play' || level < 0.03) return;
+  const on = FXS.filter(([k]) => vals[k] >= 5).map(f => f[0]);
+  for (const k of on.length ? on : ['none']) kid.secs[k] = (kid.secs[k] || 0) + .25;
+}, 250);
+setInterval(save, 5000);
+const mixText = m => top(m).map(k => `${NAME[k]} ${m[k]}%`).join(' + ');
+function drawStats() {
+  $('who').value = kid.who;
+  const max = Math.max(1, ...FXS.map(([k]) => kid.secs[k] || 0));
+  $('bars').innerHTML = [...FXS].sort((a, b) => (kid.secs[b[0]] || 0) - (kid.secs[a[0]] || 0)).map(([k, n, c]) => `<div class="bar" style="--c:${c};--w:${(kid.secs[k] || 0) / max * 100}"><span>${n}</span><i></i><span>${Math.round(kid.secs[k] || 0)} s</span></div>`).join('');
+  $('loves').textContent = kid.loves.length ? 'Loved: ' + kid.loves.map((m, i) => `${i + 1}. ${mixText(m)}`).join('   ') : 'No loved voices yet.';
+}
+$('adult').onclick = () => { stop(); $('dump').hidden = true; $('copy').textContent = 'Copy all results'; drawStats(); $('stats').showModal(); };
+$('who').oninput = e => { kid.who = e.target.value; save(); };
+$('next').onclick = () => { kid = fresh(); kids.push(kid); save(); clip = null; setMode('idle'); load({}); drawFavs(); say('Tap Record and talk!'); $('stats').close(); };
+$('copy').onclick = async () => {
+  const text = kids.map((k, i) => [`${k.who || 'Child ' + (i + 1)} (${k.at})`, ...FXS.map(([f, n]) => `  ${n}: ${Math.round(k.secs[f] || 0)} s`), `  Normal voice: ${Math.round(k.secs.none || 0)} s`, ...k.loves.map(m => '  Loved: ' + mixText(m))].join('\n')).join('\n\n');
+  try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; } catch { $('dump').value = text; $('dump').hidden = false; $('dump').select(); }
+};
+
+// ---------- the face ----------
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let mouth = 0;
+function draw(t) {
+  requestAnimationFrame(draw);
+  if (mode === 'idle') level = outLevel = 0;
+  const v = k => vals[k] / 100, tp = top(Object.fromEntries(FXS.map(([k]) => [k, vals[k]])))[0], c = vals[tp] ? COL[tp] : '#fff';
+  mouth += (Math.min(1, (mode === 'rec' ? level : Math.max(level, outLevel)) * 1.6) - mouth) * .4;
+  const s = 1 - v('chipmunk') * .3 + v('monster') * .14, w = still ? 0 : Math.sin(t / 32 * .16 * Math.PI) * v('wobble');
+  $('head').setAttribute('transform', `translate(62 60) rotate(${w * 14}) scale(${s * (1 + w * .08)} ${s * (1 - w * .08)}) translate(-62 -60)`);
+  $('head').style.fill = '#000';
+  $('skin').style.fill = c; $('skin').setAttribute('rx', 42 - v('robot') * 34);
+  $('horns').style.fill = c; $('horns').style.opacity = Math.min(1, v('monster') * 2);
+  $('ant').style.cssText = `stroke:${c};fill:${c};opacity:${Math.min(1, v('robot') * 2)}`;
+  $('phones').style.opacity = Math.min(1, v('radio') * 2);
+  $('teeth').style.opacity = v('chipmunk') > .2 ? 1 : 0;
+  const h = 6 + mouth * 24; $('mouth').setAttribute('height', h); $('mouth').setAttribute('rx', Math.min(h / 2, 14 - v('robot') * 10));
+  const e = Math.max(v('echo'), v('cave'));
+  $('ghosts').style.stroke = v('cave') > v('echo') ? COL.cave : COL.echo;
+  $('ghosts').innerHTML = e ? [1, 2].map(i => `<circle cx="62" cy="60" r="${42 * s + i * (5 + e * 5)}" opacity="${(e * .8 / i).toFixed(2)}"/>`).join('') : '';
+}
+for (const [k] of LIST) setVal(k, vals[k], true);
+drawFavs(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
